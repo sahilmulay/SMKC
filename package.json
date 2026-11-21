@@ -1,0 +1,27 @@
+{
+  "name": "geopresence-monorepo",
+  "version": "1.0.0",
+  "description": "GeoPresence - Geo-tagged Photo-based Attendance & Field Presence System for SMKC",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "web"
+  ],
+  "scripts": {
+    "dev:backend": "npm run --prefix backend dev",
+    "dev:web": "npm run --prefix web dev",
+    "build:backend": "npm run --prefix backend build",
+    "build:web": "npm run --prefix web build",
+    "test:backend": "npm run --prefix backend test",
+    "test:web": "npm run --prefix web test"
+  },
+  "keywords": [
+    "smkc",
+    "geopresence",
+    "attendance",
+    "geofencing",
+    "gps-tracking"
+  ],
+  "author": "SMKC & WCE Innovation Team",
+  "license": "UNLICENSED"
+}

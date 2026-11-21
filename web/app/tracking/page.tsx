@@ -1,0 +1,303 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { api } from '@/lib/api';
+import {
+  MapPin,
+  Filter,
+  Search,
+  RefreshCw,
+  Navigation,
+  ShieldCheck,
+  ShieldAlert,
+  Clock,
+  Layers,
+} from 'lucide-react';
+
+// Dynamic import with SSR disabled for Leaflet to prevent window reference issues
+const MapComponent = dynamic(() => import('@/components/MapComponent'), {
+  ssr: false,
+  loading: () => (
+    <div className="w-full h-full min-h-[550px] bg-slate-100 rounded-xl flex items-center justify-center text-slate-400">
+      Loading OpenStreetMap GIS Engine...
+    </div>
+  ),
+});
+
+export default function TrackingPage() {
+  const [wards, setWards] = useState<any[]>([]);
+  const [departments, setDepartments] = useState<any[]>([]);
+  const [liveStaff, setLiveStaff] = useState<any[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+
+  // Filters
+  const [selectedWard, setSelectedWard] = useState<string>('');
+  const [selectedDept, setSelectedDept] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [refreshInterval, setRefreshInterval] = useState<number>(30); // 30 seconds default
+
+  // Selected Employee & Trail
+  const [selectedEmpId, setSelectedEmpId] = useState<string | null>(null);
+  const [trail, setTrail] = useState<any[]>([]);
+  const [loadingTrail, setLoadingTrail] = useState<boolean>(false);
+
+  const fetchMasterData = async () => {
+    try {
+      const [wardsList, deptsList] = await Promise.all([
+        api.wards.list(),
+        api.departments.list(),
+      ]);
+
+      // Fetch polygon boundary points for each ward
+      const fullWards = await Promise.all(
+        (wardsList || []).map(async (w: any) => {
+          try {
+            const detail = await api.wards.get(w.id);
+            return detail;
+          } catch {
+            return w;
+          }
+        })
+      );
+
+      setWards(fullWards);
+      setDepartments(deptsList || []);
+    } catch (err) {
+      console.error('Error loading master GIS data', err);
+    }
+  };
+
+  const fetchLiveTracking = async () => {
+    try {
+      const data = await api.tracking.getLive({
+        wardId: selectedWard || undefined,
+        departmentId: selectedDept || undefined,
+      });
+      setLiveStaff(data || []);
+    } catch (err) {
+      console.error('Error fetching live positions', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchMasterData();
+  }, []);
+
+  useEffect(() => {
+    fetchLiveTracking();
+    if (refreshInterval > 0) {
+      const timer = setInterval(fetchLiveTracking, refreshInterval * 1000);
+      return () => clearInterval(timer);
+    }
+  }, [selectedWard, selectedDept, refreshInterval]);
+
+  const handleSelectEmployee = async (empId: string) => {
+    setSelectedEmpId(empId);
+    setLoadingTrail(true);
+    try {
+      const breadcrumbs = await api.tracking.getTrail(empId);
+      setTrail(breadcrumbs || []);
+    } catch (err) {
+      console.error('Failed to load trail', err);
+    } finally {
+      setLoadingTrail(false);
+    }
+  };
+
+  // Filter staff by search query
+  const filteredStaff = liveStaff.filter((s) => {
+    if (!searchQuery) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      s.employee_name.toLowerCase().includes(q) ||
+      s.employee_code.toLowerCase().includes(q)
+    );
+  });
+
+  const selectedEmployeeData = liveStaff.find((s) => s.employee_id === selectedEmpId);
+
+  return (
+    <div className="p-6 space-y-6 max-w-7xl mx-auto">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
+            <MapPin className="w-6 h-6 text-sky-600" />
+            <span>SMKC Live Field GIS Tracking</span>
+          </h1>
+          <p className="text-xs text-slate-500">
+            Real-time GPS tracking with Ray-Casting municipal ward geofence monitoring
+          </p>
+        </div>
+
+        {/* Controls */}
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-1.5 text-xs text-slate-600 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 shadow-sm">
+            <Clock className="w-3.5 h-3.5 text-slate-400" />
+            <span>Refresh:</span>
+            <select
+              value={refreshInterval}
+              onChange={(e) => setRefreshInterval(Number(e.target.value))}
+              className="bg-transparent font-semibold text-slate-800 focus:outline-none cursor-pointer"
+            >
+              <option value={15}>15s</option>
+              <option value={30}>30s</option>
+              <option value={60}>60s</option>
+              <option value={0}>Manual</option>
+            </select>
+          </div>
+
+          <button
+            onClick={fetchLiveTracking}
+            disabled={loading}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 transition"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Update Map</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Filter Bar */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <div className="relative">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+          <input
+            type="text"
+            placeholder="Search employee name or code..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-sky-500"
+          />
+        </div>
+
+        <div>
+          <select
+            value={selectedWard}
+            onChange={(e) => setSelectedWard(e.target.value)}
+            className="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-sky-500 cursor-pointer"
+          >
+            <option value="">All Municipal Wards</option>
+            {wards.map((w) => (
+              <option key={w.id} value={w.id}>
+                Ward {w.ward_number}: {w.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <select
+            value={selectedDept}
+            onChange={(e) => setSelectedDept(e.target.value)}
+            className="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-sky-500 cursor-pointer"
+          >
+            <option value="">All Departments</option>
+            {departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.code} - {d.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Main Map + Sidebar Area */}
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 min-h-[580px]">
+        {/* Leaflet OpenStreetMap Container */}
+        <div className="lg:col-span-3 h-[580px] rounded-xl overflow-hidden shadow-sm border border-slate-300">
+          <MapComponent
+            wards={wards}
+            staff={filteredStaff}
+            selectedTrail={trail}
+            onSelectEmployee={handleSelectEmployee}
+          />
+        </div>
+
+        {/* Selected Field Worker Details & Breadcrumbs */}
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4 flex flex-col justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 border-b pb-2 flex items-center justify-between">
+              <span>Field Worker Details</span>
+              {selectedEmployeeData && (
+                <span
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                    selectedEmployeeData.geofence_status === 'INSIDE_WARD'
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-rose-100 text-rose-800'
+                  }`}
+                >
+                  {selectedEmployeeData.geofence_status === 'INSIDE_WARD' ? 'INSIDE' : 'OUTSIDE'}
+                </span>
+              )}
+            </h3>
+
+            {selectedEmployeeData ? (
+              <div className="mt-3 space-y-3 text-xs">
+                <div>
+                  <p className="font-bold text-slate-800 text-sm">{selectedEmployeeData.employee_name}</p>
+                  <p className="text-slate-500">{selectedEmployeeData.employee_code}</p>
+                </div>
+
+                <div className="space-y-1.5 border-t pt-2 text-slate-600">
+                  <p><strong>Designation:</strong> {selectedEmployeeData.designation}</p>
+                  <p><strong>Department:</strong> {selectedEmployeeData.department_name}</p>
+                  <p><strong>Assigned Ward:</strong> Ward {selectedEmployeeData.ward_number}</p>
+                  <p><strong>GPS Accuracy:</strong> &plusmn;{selectedEmployeeData.accuracy} meters</p>
+                  <p><strong>Last Update:</strong> {new Date(selectedEmployeeData.last_updated).toLocaleTimeString()}</p>
+                </div>
+
+                <div className="pt-2 border-t">
+                  <button
+                    onClick={() => handleSelectEmployee(selectedEmployeeData.employee_id)}
+                    disabled={loadingTrail}
+                    className="w-full py-2 bg-amber-500 hover:bg-amber-600 text-white font-semibold rounded-lg text-xs flex items-center justify-center gap-1.5 transition disabled:opacity-50"
+                  >
+                    <Navigation className="w-3.5 h-3.5" />
+                    <span>{loadingTrail ? 'Loading Trail...' : 'Replay Movement Trail'}</span>
+                  </button>
+                  {trail.length > 0 && (
+                    <p className="text-[11px] text-amber-700 font-medium text-center mt-1">
+                      Rendered {trail.length} GPS breadcrumb points on map
+                    </p>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="py-12 text-center text-slate-400 text-xs">
+                <MapPin className="w-8 h-8 mx-auto mb-2 text-slate-300" />
+                <p>Click on any employee marker on the map to inspect details & movement trail.</p>
+              </div>
+            )}
+          </div>
+
+          {/* Quick Roster List */}
+          <div className="border-t pt-3">
+            <h4 className="text-[11px] font-bold uppercase text-slate-400 mb-2">Active Personnel ({filteredStaff.length})</h4>
+            <div className="max-h-48 overflow-y-auto space-y-1 divide-y divide-slate-100">
+              {filteredStaff.map((s) => (
+                <button
+                  key={s.employee_id}
+                  onClick={() => handleSelectEmployee(s.employee_id)}
+                  className={`w-full text-left py-1.5 px-2 rounded text-xs flex items-center justify-between hover:bg-slate-50 transition ${
+                    selectedEmpId === s.employee_id ? 'bg-sky-50 font-semibold' : ''
+                  }`}
+                >
+                  <span className="truncate max-w-[130px]">{s.employee_name}</span>
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      s.geofence_status === 'INSIDE_WARD' ? 'bg-emerald-500' : 'bg-rose-500'
+                    }`}
+                  />
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
