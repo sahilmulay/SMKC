@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { api } from './api';
+import { useLanguage } from './i18n';
 
 export interface User {
   id: string;
@@ -24,25 +25,54 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const { loadUserLang } = useLanguage();
 
   useEffect(() => {
-    const savedUser = localStorage.getItem('smkc_user');
-    if (savedUser) {
+    const restore = async () => {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('smkc_access_token') : null;
+      const savedUser = typeof window !== 'undefined' ? localStorage.getItem('smkc_user') : null;
+      if (!token) {
+        api.clearTokens();
+        setLoading(false);
+        return;
+      }
+
+      if (savedUser) {
+        try {
+          const parsed = JSON.parse(savedUser);
+          setUser(parsed);
+          loadUserLang(parsed?.id);
+        } catch {}
+      }
+
       try {
-        setUser(JSON.parse(savedUser));
-      } catch {}
-    }
-    setLoading(false);
+        const me = await api.auth.getMe();
+        localStorage.setItem('smkc_user', JSON.stringify(me));
+        setUser(me);
+        loadUserLang(me?.id);
+      } catch {
+        if (!localStorage.getItem('smkc_access_token')) {
+          setUser(null);
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
+    restore();
   }, []);
 
   const login = async (credentials: { username: string; password: string }) => {
     const res = await api.auth.login(credentials);
     setUser(res.user);
+    loadUserLang(res.user?.id);
   };
 
   const logout = async () => {
     await api.auth.logout();
     setUser(null);
+    if (typeof window !== 'undefined') {
+      window.location.href = '/login';
+    }
   };
 
   const hasRole = (...roles: string[]) => {

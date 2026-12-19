@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { trackingService } from '../services/trackingService';
-import { authenticate, requireRoles } from '../middleware/auth';
+import { trackingRepository } from '../repositories/trackingRepository';
+import { authenticate, requireRoles, resolveSupervisorScope, assertSupervisorEmployeeAccess } from '../middleware/auth';
 import { AppError } from '../utils/errors';
 
 const router = Router();
@@ -15,10 +16,25 @@ router.get(
   requireRoles('SUPER_ADMIN', 'ADMIN', 'DEPARTMENT_OFFICER', 'SUPERVISOR'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const sanitize = (val: any) => (!val || val === 'undefined' || val === 'null' || val === '' ? undefined : String(val));
+      const parseResolved = (val: any) => {
+        if (val === '0' || val === 0) return 0;
+        if (val === '1' || val === 1) return 1;
+        return undefined;
+      };
+
+      const employeeId = sanitize(req.query.employeeId);
+      const wardId = sanitize(req.query.wardId);
+      if (employeeId) {
+        await assertSupervisorEmployeeAccess(req.user!, employeeId);
+      }
+      const wardIds = await resolveSupervisorScope(req.user!, wardId);
+
       const events = await trackingService.getGeofenceEvents({
-        employeeId: req.query.employeeId as string | undefined,
-        wardId: req.query.wardId as string | undefined,
-        resolved: req.query.resolved !== undefined ? parseInt(req.query.resolved as string, 10) : undefined,
+        employeeId,
+        wardId,
+        wardIds: wardIds ?? undefined,
+        resolved: parseResolved(req.query.resolved),
       });
 
       res.status(200).json({
@@ -45,6 +61,12 @@ router.put(
       if (!notes) {
         throw AppError.badRequest('Review justification notes are mandatory');
       }
+
+      const existingEvent = await trackingRepository.getGeofenceEventById(req.params.id);
+      if (!existingEvent) {
+        throw AppError.notFound('Geofence event not found');
+      }
+      await resolveSupervisorScope(req.user!, existingEvent.ward_id);
 
       const reviewed = await trackingService.reviewGeofenceEvent(
         req.params.id,

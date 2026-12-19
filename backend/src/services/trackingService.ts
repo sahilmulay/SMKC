@@ -1,6 +1,7 @@
 import { trackingRepository, LocationPoint, GeofenceEvent, LiveTrackingStatus } from '../repositories/trackingRepository';
 import { assignmentRepository } from '../repositories/assignmentRepository';
 import { wardRepository } from '../repositories/wardRepository';
+import { wardService } from './wardService';
 import { auditRepository } from '../repositories/auditRepository';
 import { evaluateGeofenceStatus, GeofenceStatus } from '../utils/geo';
 import { config } from '../config';
@@ -15,6 +16,7 @@ export class TrackingService {
   async ingestLocationBatch(
     employeeId: string,
     points: Array<{
+      id?: string;
       latitude: number;
       longitude: number;
       accuracy: number;
@@ -23,6 +25,7 @@ export class TrackingService {
     }>
   ): Promise<{
     ingestedCount: number;
+    skippedDuplicates: number;
     currentGeofenceStatus: GeofenceStatus;
     eventsTriggered: number;
   }> {
@@ -36,7 +39,7 @@ export class TrackingService {
       throw AppError.badRequest('Employee has no active permanent ward assignment');
     }
 
-    const wardPolygon = await wardRepository.getBoundaryCoordinates(assignment.ward_id);
+    const boundaryEval = await wardService.getWardBoundaryForEvaluation(assignment.ward_id);
 
     // Fetch the most recent recorded location to detect state transitions
     const lastPoint = await trackingRepository.getLatestLocation(session.id);
@@ -52,47 +55,56 @@ export class TrackingService {
     );
 
     for (const p of sortedPoints) {
-      const evaluation = evaluateGeofenceStatus(
-        { lat: p.latitude, lng: p.longitude },
-        wardPolygon,
-        p.accuracy,
-        config.tracking.geofenceToleranceMeters
-      );
+      if (!boundaryEval.isEnforceable || boundaryEval.dataset?.status !== 'ACTIVE') {
+        // GEOFENCE ENGINE GATE:
+        // Draft / unverified boundaries cannot create geofence violations or exit alerts.
+        latestStatus = 'BOUNDARY_PENDING_VERIFICATION';
+      } else {
+        const evaluation = evaluateGeofenceStatus(
+          { lat: p.latitude, lng: p.longitude },
+          boundaryEval.points,
+          p.accuracy,
+          config.tracking.geofenceToleranceMeters
+        );
 
-      latestStatus = evaluation.status;
+        latestStatus = evaluation.status;
 
-      // Geofence State Machine: Detect Boundary Transitions
-      if (previousStatus === 'INSIDE_WARD' && latestStatus === 'OUTSIDE_WARD') {
-        // Employee left the assigned ward!
-        await trackingRepository.recordGeofenceEvent({
-          trackingSessionId: session.id,
-          employeeId,
-          wardId: assignment.ward_id,
-          eventType: 'EXITED_WARD',
-          eventTimestamp: p.timestamp,
-          latitude: p.latitude,
-          longitude: p.longitude,
-          accuracy: p.accuracy,
-        });
-        eventsCount++;
-        previousStatus = 'OUTSIDE_WARD';
-      } else if (previousStatus === 'OUTSIDE_WARD' && latestStatus === 'INSIDE_WARD') {
-        // Employee returned to the assigned ward
-        await trackingRepository.recordGeofenceEvent({
-          trackingSessionId: session.id,
-          employeeId,
-          wardId: assignment.ward_id,
-          eventType: 'RE_ENTERED_WARD',
-          eventTimestamp: p.timestamp,
-          latitude: p.latitude,
-          longitude: p.longitude,
-          accuracy: p.accuracy,
-        });
-        eventsCount++;
-        previousStatus = 'INSIDE_WARD';
+        // Geofence State Machine: Detect Boundary Transitions
+        if (previousStatus === 'INSIDE_WARD' && latestStatus === 'OUTSIDE_WARD') {
+          // Employee left the assigned ward
+          await trackingRepository.recordGeofenceEvent({
+            trackingSessionId: session.id,
+            employeeId,
+            wardId: assignment.ward_id,
+            eventType: 'EXITED_WARD',
+            eventTimestamp: p.timestamp,
+            latitude: p.latitude,
+            longitude: p.longitude,
+            accuracy: p.accuracy,
+            boundaryDatasetId: boundaryEval.dataset?.id || null,
+          });
+          eventsCount++;
+          previousStatus = 'OUTSIDE_WARD';
+        } else if (previousStatus === 'OUTSIDE_WARD' && latestStatus === 'INSIDE_WARD') {
+          // Employee returned to the assigned ward
+          await trackingRepository.recordGeofenceEvent({
+            trackingSessionId: session.id,
+            employeeId,
+            wardId: assignment.ward_id,
+            eventType: 'RE_ENTERED_WARD',
+            eventTimestamp: p.timestamp,
+            latitude: p.latitude,
+            longitude: p.longitude,
+            accuracy: p.accuracy,
+            boundaryDatasetId: boundaryEval.dataset?.id || null,
+          });
+          eventsCount++;
+          previousStatus = 'INSIDE_WARD';
+        }
       }
 
       preparedBatch.push({
+        id: p.id,
         trackingSessionId: session.id,
         employeeId,
         attendanceId: session.attendance_id,
@@ -110,6 +122,7 @@ export class TrackingService {
 
     return {
       ingestedCount: ingested,
+      skippedDuplicates: Math.max(0, preparedBatch.length - ingested),
       currentGeofenceStatus: latestStatus,
       eventsTriggered: eventsCount,
     };
@@ -124,7 +137,7 @@ export class TrackingService {
     return await trackingRepository.getTrail(employeeId, targetDate);
   }
 
-  async getGeofenceEvents(filters?: { employeeId?: string; wardId?: string; resolved?: number }): Promise<GeofenceEvent[]> {
+  async getGeofenceEvents(filters?: { employeeId?: string; wardId?: string; wardIds?: string[]; resolved?: number }): Promise<GeofenceEvent[]> {
     return await trackingRepository.getGeofenceEvents(filters);
   }
 

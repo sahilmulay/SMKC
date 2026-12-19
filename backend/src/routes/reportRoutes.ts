@@ -1,19 +1,29 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { reportService, ReportFilters } from '../services/reportService';
 import { attendanceService } from '../services/attendanceService';
-import { authenticate, requireRoles } from '../middleware/auth';
+import { authenticate, requireRoles, resolveSupervisorScope, assertSupervisorEmployeeAccess } from '../middleware/auth';
 
 const router = Router();
 
 router.use(authenticate);
 
-function extractFilters(req: Request): ReportFilters {
+async function extractScopedFilters(req: Request): Promise<ReportFilters> {
+  const sanitize = (val: any) => (!val || val === 'undefined' || val === 'null' || val === '' ? undefined : String(val));
+  const wardId = sanitize(req.query.wardId);
+  const employeeId = sanitize(req.query.employeeId);
+
+  if (employeeId) {
+    await assertSupervisorEmployeeAccess(req.user!, employeeId);
+  }
+  const wardIds = await resolveSupervisorScope(req.user!, wardId);
+
   return {
-    startDate: req.query.startDate as string | undefined,
-    endDate: req.query.endDate as string | undefined,
-    wardId: req.query.wardId as string | undefined,
-    departmentId: req.query.departmentId as string | undefined,
-    employeeId: req.query.employeeId as string | undefined,
+    startDate: sanitize(req.query.startDate),
+    endDate: sanitize(req.query.endDate),
+    wardId,
+    wardIds: wardIds ?? undefined,
+    departmentId: sanitize(req.query.departmentId),
+    employeeId,
   };
 }
 
@@ -26,7 +36,7 @@ router.get(
   requireRoles('SUPER_ADMIN', 'ADMIN', 'DEPARTMENT_OFFICER', 'SUPERVISOR'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const filters = extractFilters(req);
+      const filters = await extractScopedFilters(req);
       const data = await attendanceService.getHistory(filters);
       res.status(200).json({
         success: true,
@@ -48,7 +58,7 @@ router.get(
   requireRoles('SUPER_ADMIN', 'ADMIN', 'DEPARTMENT_OFFICER', 'SUPERVISOR'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const filters = extractFilters(req);
+      const filters = await extractScopedFilters(req);
       const pdfBuffer = await reportService.generateAttendancePdf(filters);
 
       res.setHeader('Content-Type', 'application/pdf');
@@ -69,7 +79,7 @@ router.get(
   requireRoles('SUPER_ADMIN', 'ADMIN', 'DEPARTMENT_OFFICER', 'SUPERVISOR'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const filters = extractFilters(req);
+      const filters = await extractScopedFilters(req);
       const excelBuffer = await reportService.generateAttendanceExcel(filters);
 
       res.setHeader(
@@ -92,7 +102,7 @@ router.get(
   requireRoles('SUPER_ADMIN', 'ADMIN', 'DEPARTMENT_OFFICER', 'SUPERVISOR'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const filters = extractFilters(req);
+      const filters = await extractScopedFilters(req);
       const pdfBuffer = await reportService.generateViolationsPdf(filters);
 
       res.setHeader('Content-Type', 'application/pdf');

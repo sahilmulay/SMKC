@@ -1,11 +1,14 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import { LanguageProvider } from '@/lib/i18n';
 import { AuthProvider } from '@/lib/authContext';
+import { AuthGuard } from '@/components/AuthGuard';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Sidebar } from '@/components/Sidebar';
 
 export const metadata: Metadata = {
-  title: 'GeoPresence - SMKC Civic Innovation Forum 2026',
-  description: 'Municipal Employee Attendance & Continuous Ward Field Presence System',
+  title: 'SMKC GeoPresence — Civic Innovation Forum 2026',
+  description: 'Municipal Employee Attendance & Field Presence Management Console',
 };
 
 export default function RootLayout({
@@ -15,11 +18,17 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="flex min-h-screen bg-slate-50 text-slate-900 font-sans antialiased">
-        <AuthProvider>
-          <Sidebar />
-          <main className="flex-1 overflow-y-auto">{children}</main>
-        </AuthProvider>
+      <body className="flex flex-col lg:flex-row min-h-screen bg-white text-slate-900 font-sans antialiased">
+        <LanguageProvider>
+          <AuthProvider>
+            <Sidebar />
+            <main className="flex-1 min-w-0 overflow-y-auto pt-14 lg:pt-0 bg-white">
+              <ErrorBoundary>
+                <AuthGuard>{children}</AuthGuard>
+              </ErrorBoundary>
+            </main>
+          </AuthProvider>
+        </LanguageProvider>
       </body>
     </html>
   );

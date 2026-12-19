@@ -3,9 +3,31 @@ import path from 'path';
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
+const env = process.env.NODE_ENV || 'development';
+const isProduction = env === 'production';
+
+const defaultAccessSecret = 'smkc_geopresence_access_secret_key_2026_super_secure';
+const defaultRefreshSecret = 'smkc_geopresence_refresh_secret_key_2026_super_secure';
+const defaultDbPassword = 'smkc_secure_password';
+
+// Enforce strict production secret gating
+if (isProduction) {
+  if (!process.env.JWT_ACCESS_SECRET || process.env.JWT_ACCESS_SECRET === defaultAccessSecret) {
+    throw new Error('SECURITY VIOLATION: Production environment requires an explicit, non-default JWT_ACCESS_SECRET');
+  }
+  if (!process.env.JWT_REFRESH_SECRET || process.env.JWT_REFRESH_SECRET === defaultRefreshSecret) {
+    throw new Error('SECURITY VIOLATION: Production environment requires an explicit, non-default JWT_REFRESH_SECRET');
+  }
+  if (process.env.DB_PASSWORD === defaultDbPassword) {
+    throw new Error('SECURITY VIOLATION: Production environment requires an explicit, non-default DB_PASSWORD');
+  }
+}
+
 export const config = {
-  env: process.env.NODE_ENV || 'development',
-  port: parseInt(process.env.PORT || '5000', 10),
+  env,
+  isProduction,
+  host: process.env.HOST || '127.0.0.1',
+  port: parseInt(process.env.PORT || '5001', 10),
   apiPrefix: process.env.API_PREFIX || '/api/v1',
   corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:3000,http://localhost:8080').split(','),
 
@@ -21,8 +43,8 @@ export const config = {
   },
 
   jwt: {
-    accessSecret: process.env.JWT_ACCESS_SECRET || 'smkc_geopresence_access_secret_key_2026_super_secure',
-    refreshSecret: process.env.JWT_REFRESH_SECRET || 'smkc_geopresence_refresh_secret_key_2026_super_secure',
+    accessSecret: process.env.JWT_ACCESS_SECRET || defaultAccessSecret,
+    refreshSecret: process.env.JWT_REFRESH_SECRET || defaultRefreshSecret,
     accessExpiry: process.env.JWT_ACCESS_EXPIRY || '15m',
     refreshExpiry: process.env.JWT_REFRESH_EXPIRY || '7d',
   },

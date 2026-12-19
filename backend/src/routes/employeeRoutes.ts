@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { employeeService } from '../services/employeeService';
-import { authenticate, requireRoles } from '../middleware/auth';
+import { authenticate, hasFieldAttendanceAccess, requireRoles, resolveSupervisorScope, assertSupervisorEmployeeAccess } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import { createEmployeeSchema, updateEmployeeSchema, transferWardSchema } from '../validators';
 import { AppError } from '../utils/errors';
@@ -16,10 +16,13 @@ router.use(authenticate);
  */
 router.get('/me', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    if (!req.user!.employeeId) {
-      throw AppError.notFound('No employee record associated with this user account');
+    if (!hasFieldAttendanceAccess(req.user)) {
+      throw AppError.forbidden(
+        'No field attendance profile associated with this management account',
+        'FIELD_EMPLOYEE_REQUIRED'
+      );
     }
-    const employee = await employeeService.getEmployee(req.user!.employeeId);
+    const employee = await employeeService.getEmployee(req.user!.employeeId!);
     res.status(200).json({
       success: true,
       data: employee,
@@ -38,13 +41,36 @@ router.get(
   requireRoles('SUPER_ADMIN', 'ADMIN', 'DEPARTMENT_OFFICER', 'SUPERVISOR'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const sanitize = (val: any) => (!val || val === 'undefined' || val === 'null' || val === '' ? undefined : String(val));
       const filters = {
-        departmentId: req.query.departmentId as string | undefined,
-        wardId: req.query.wardId as string | undefined,
-        status: req.query.status as string | undefined,
+        departmentId: sanitize(req.query.departmentId),
+        wardId: sanitize(req.query.wardId),
+        status: sanitize(req.query.status),
       };
 
-      const employees = await employeeService.listEmployees(filters);
+      // Supervisor Ward Isolation: Supervisors only view personnel within their assigned wards
+      const assignedWards = await resolveSupervisorScope(req.user!, filters.wardId);
+
+      if (assignedWards) {
+        if (assignedWards.length === 0) {
+          res.status(200).json({
+            success: true,
+            data: [],
+            meta: { timestamp: new Date().toISOString(), total: 0 },
+          });
+          return;
+        }
+        if (!filters.wardId && assignedWards.length === 1) {
+          filters.wardId = assignedWards[0];
+        }
+      }
+
+      let employees = await employeeService.listEmployees(filters);
+
+      if (assignedWards) {
+        employees = employees.filter((emp) => emp.ward_id && assignedWards.includes(emp.ward_id));
+      }
+
       res.status(200).json({
         success: true,
         data: employees,
@@ -86,6 +112,8 @@ router.get(
   requireRoles('SUPER_ADMIN', 'ADMIN', 'DEPARTMENT_OFFICER', 'SUPERVISOR'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
+      await assertSupervisorEmployeeAccess(req.user!, req.params.id);
+
       const employee = await employeeService.getEmployee(req.params.id);
       res.status(200).json({
         success: true,
@@ -156,6 +184,7 @@ router.get(
   requireRoles('SUPER_ADMIN', 'ADMIN', 'DEPARTMENT_OFFICER', 'SUPERVISOR'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
+      await assertSupervisorEmployeeAccess(req.user!, req.params.id);
       const history = await employeeService.getAssignmentHistory(req.params.id);
       res.status(200).json({
         success: true,

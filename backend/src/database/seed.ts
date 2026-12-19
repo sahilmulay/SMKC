@@ -1,24 +1,44 @@
 import bcrypt from 'bcryptjs';
-import { v4 as uuidv4 } from 'uuid';
 import { db } from './db';
 import { config } from '../config';
+import { importWardsGeoJSON } from './import_wards_geojson';
 
-export async function runSeeds(): Promise<void> {
-  console.log('[Database Seed] Seeding official SMKC master data...');
+export async function clearUserAndOperationalData(): Promise<void> {
+  console.log('[Database Seed] Clearing previous user, employee, attendance, tracking, and task data...');
+  await db.execute('DELETE FROM task_work_logs');
+  await db.execute('DELETE FROM location_history');
+  await db.execute('DELETE FROM geofence_events');
+  await db.execute('DELETE FROM tracking_sessions');
+  await db.execute('DELETE FROM attendance_photos');
+  await db.execute('DELETE FROM attendance');
+  await db.execute('DELETE FROM ward_supervisor_assignments');
+  await db.execute('DELETE FROM employee_ward_assignments');
+  await db.execute('DELETE FROM report_jobs');
+  await db.execute('DELETE FROM audit_logs');
+  await db.execute('DELETE FROM user_sessions');
+  await db.execute('DELETE FROM employees');
+  await db.execute('DELETE FROM user_roles');
+  await db.execute('DELETE FROM users');
+}
 
+export async function runSeeds(options?: { resetUsers?: boolean }): Promise<void> {
+  if (config.isProduction && process.env.ALLOW_DEV_SEED !== 'true') {
+    throw new Error(
+      'SECURITY VIOLATION: Default development user credentials in seed.ts must NOT be seeded in production. ' +
+      'Provision municipal accounts securely or explicitly override only for isolated staging.'
+    );
+  }
+
+  console.log('[Database Seed] [DEV-ONLY CREDENTIALS] Seeding SMKC development/UAT master data...');
   const now = new Date().toISOString();
-  const passwordHash = await bcrypt.hash('Admin@123', config.bcrypt.saltRounds);
-  const employeePasswordHash = await bcrypt.hash('Field@123', config.bcrypt.saltRounds);
-  const supervisorPasswordHash = await bcrypt.hash('Supervisor@123', config.bcrypt.saltRounds);
-  const officerPasswordHash = await bcrypt.hash('Officer@123', config.bcrypt.saltRounds);
 
   // 1. Seed Roles
   const roles = [
     { id: 'role-super-admin', name: 'SUPER_ADMIN', description: 'Complete system oversight and administrative configuration' },
     { id: 'role-admin', name: 'ADMIN', description: 'Municipal employee, ward, and departmental administrative management' },
     { id: 'role-dept-officer', name: 'DEPARTMENT_OFFICER', description: 'Departmental field-presence monitoring and reports' },
-    { id: 'role-supervisor', name: 'SUPERVISOR', description: 'Ward-level field monitoring, GPS tracking, and exception authorization' },
-    { id: 'role-field-employee', name: 'FIELD_EMPLOYEE', description: 'Mobile photo-based attendance and continuous field presence' },
+    { id: 'role-supervisor', name: 'SUPERVISOR', description: 'Fixed ward-level field monitoring, GPS tracking, and task verification' },
+    { id: 'role-field-employee', name: 'FIELD_EMPLOYEE', description: 'Mobile photo-based attendance, task photos, and continuous field presence' },
   ];
 
   for (const r of roles) {
@@ -48,72 +68,26 @@ export async function runSeeds(): Promise<void> {
     );
   }
 
-  // 3. Seed Wards (Sangli, Miraj, Kupwad)
-  const wards = [
-    { id: 'ward-01', ward_number: 1, name: 'Sangli Gaonthan & Riverfront', description: 'Historical central market, Ganpati Temple, and Krishna riverfront', area_sq_km: 4.25 },
-    { id: 'ward-02', ward_number: 2, name: 'Vishrambag & WCE Academic Zone', description: 'Vishrambag civic center, Walchand College campus, and commercial strip', area_sq_km: 5.10 },
-    { id: 'ward-03', ward_number: 3, name: 'Miraj Railway Station & Mission Hospital', description: 'Miraj Junction transport corridor and medical center zone', area_sq_km: 6.30 },
-    { id: 'ward-04', ward_number: 4, name: 'Kupwad Industrial & MIDC Corridor', description: 'Kupwad manufacturing estate and outer municipal expansion belt', area_sq_km: 7.85 },
-  ];
+  // 3. Import Official 20 SMKC Municipal Wards from GeoJSON with full Topology QA
+  console.log('[Database Seed] Importing verified 20-ward layer from source GeoJSON...');
+  await importWardsGeoJSON();
 
-  for (const w of wards) {
-    await db.execute(
-      `INSERT INTO wards (id, ward_number, name, description, area_sq_km, is_active, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, 1, $6, $6)
-       ON CONFLICT (ward_number) DO NOTHING`,
-      [w.id, w.ward_number, w.name, w.description, w.area_sq_km, now]
-    );
+  if (options?.resetUsers) {
+    await clearUserAndOperationalData();
   }
 
-  // 4. Seed Ward Polygon Boundary Points (Ordered vertices for ray-casting)
-  const boundaryPoints = [
-    // Ward 1 (Sangli Gaonthan)
-    { ward_id: 'ward-01', seq: 1, lat: 16.8580000, lng: 74.5600000 },
-    { ward_id: 'ward-01', seq: 2, lat: 16.8620000, lng: 74.5750000 },
-    { ward_id: 'ward-01', seq: 3, lat: 16.8510000, lng: 74.5800000 },
-    { ward_id: 'ward-01', seq: 4, lat: 16.8450000, lng: 74.5650000 },
-    { ward_id: 'ward-01', seq: 5, lat: 16.8520000, lng: 74.5580000 },
+  const saltRounds = config.bcrypt.saltRounds;
+  const adminPasswordHash = await bcrypt.hash('Admin@123', saltRounds);
+  const officerPasswordHash = await bcrypt.hash('Officer@123', saltRounds);
 
-    // Ward 2 (Vishrambag / WCE)
-    { ward_id: 'ward-02', seq: 1, lat: 16.8480000, lng: 74.5950000 },
-    { ward_id: 'ward-02', seq: 2, lat: 16.8550000, lng: 74.6100000 },
-    { ward_id: 'ward-02', seq: 3, lat: 16.8380000, lng: 74.6150000 },
-    { ward_id: 'ward-02', seq: 4, lat: 16.8350000, lng: 74.5980000 },
-
-    // Ward 3 (Miraj Station)
-    { ward_id: 'ward-03', seq: 1, lat: 16.8320000, lng: 74.6380000 },
-    { ward_id: 'ward-03', seq: 2, lat: 16.8380000, lng: 74.6550000 },
-    { ward_id: 'ward-03', seq: 3, lat: 16.8220000, lng: 74.6600000 },
-    { ward_id: 'ward-03', seq: 4, lat: 16.8180000, lng: 74.6420000 },
-
-    // Ward 4 (Kupwad MIDC)
-    { ward_id: 'ward-04', seq: 1, lat: 16.8720000, lng: 74.6100000 },
-    { ward_id: 'ward-04', seq: 2, lat: 16.8800000, lng: 74.6300000 },
-    { ward_id: 'ward-04', seq: 3, lat: 16.8650000, lng: 74.6350000 },
-    { ward_id: 'ward-04', seq: 4, lat: 16.8600000, lng: 74.6150000 },
-  ];
-
-  for (const bp of boundaryPoints) {
-    const bpId = `wbp-${bp.ward_id}-${bp.seq}`;
-    await db.execute(
-      `INSERT INTO ward_boundary_points (id, ward_id, sequence_order, latitude, longitude, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       ON CONFLICT (ward_id, sequence_order) DO UPDATE
-       SET latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude`,
-      [bpId, bp.ward_id, bp.seq, bp.lat, bp.lng, now]
-    );
-  }
-
-  // 5. Seed Administrative & Supervisory Users
-  const users = [
-    { id: 'user-superadmin', username: 'superadmin', email: 'superadmin@smkc.gov.in', password: passwordHash, full_name: 'Municipal Commissioner Office', phone: '9822001122', role: 'role-super-admin' },
-    { id: 'user-admin', username: 'admin', email: 'admin@smkc.gov.in', password: passwordHash, full_name: 'SMKC IT Administration', phone: '9822001133', role: 'role-admin' },
+  // 4. Seed Administrative & Officer Users
+  const adminUsers = [
+    { id: 'user-superadmin', username: 'superadmin', email: 'superadmin@smkc.gov.in', password: adminPasswordHash, full_name: 'Municipal Commissioner Office', phone: '9822001122', role: 'role-super-admin' },
+    { id: 'user-admin', username: 'admin', email: 'admin@smkc.gov.in', password: adminPasswordHash, full_name: 'SMKC IT Administration', phone: '9822001133', role: 'role-admin' },
     { id: 'user-officer-swm', username: 'officer_swm', email: 'officer.swm@smkc.gov.in', password: officerPasswordHash, full_name: 'Dr. Ramesh Deshmukh (Chief SWM Officer)', phone: '9822001144', role: 'role-dept-officer' },
-    { id: 'user-sup-sangli', username: 'sup_sangli', email: 'sup.sangli@smkc.gov.in', password: supervisorPasswordHash, full_name: 'Vikram Shinde (Sangli Field Supervisor)', phone: '9822001155', role: 'role-supervisor' },
-    { id: 'user-sup-miraj', username: 'sup_miraj', email: 'sup.miraj@smkc.gov.in', password: supervisorPasswordHash, full_name: 'Nitin Mane (Miraj Field Supervisor)', phone: '9822001166', role: 'role-supervisor' },
   ];
 
-  for (const u of users) {
+  for (const u of adminUsers) {
     await db.execute(
       `INSERT INTO users (id, username, email, password_hash, full_name, phone, is_active, created_at, updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, 1, $7, $7)
@@ -128,123 +102,163 @@ export async function runSeeds(): Promise<void> {
     );
   }
 
-  // 6. Seed Field Employees & Permanent Ward Assignments
-  const employees = [
-    {
-      userId: 'user-emp-rahul',
-      username: 'emp_rahul',
-      email: 'rahul.patil@smkc.gov.in',
-      fullName: 'Rahul Patil',
-      empCode: 'SMKC-SWM-0101',
-      firstName: 'Rahul',
-      lastName: 'Patil',
-      designation: 'Senior Sanitation Inspector',
-      departmentId: 'dept-swm',
-      phone: '9850112233',
-      wardId: 'ward-01', // Permanent Ward 1
-    },
-    {
-      userId: 'user-emp-amit',
-      username: 'emp_amit',
-      email: 'amit.kulkarni@smkc.gov.in',
-      fullName: 'Amit Kulkarni',
-      empCode: 'SMKC-WSS-0202',
-      firstName: 'Amit',
-      lastName: 'Kulkarni',
-      designation: 'Water Pipeline Maintenance Engineer',
-      departmentId: 'dept-wss',
-      phone: '9850112244',
-      wardId: 'ward-02', // Permanent Ward 2
-    },
-    {
-      userId: 'user-emp-suresh',
-      username: 'emp_suresh',
-      email: 'suresh.shinde@smkc.gov.in',
-      fullName: 'Suresh Shinde',
-      empCode: 'SMKC-HLT-0303',
-      firstName: 'Suresh',
-      lastName: 'Shinde',
-      designation: 'Health & Vector Control Officer',
-      departmentId: 'dept-health',
-      phone: '9850112255',
-      wardId: 'ward-03', // Permanent Ward 3
-    },
-    {
-      userId: 'user-emp-priya',
-      username: 'emp_priya',
-      email: 'priya.kamble@smkc.gov.in',
-      fullName: 'Priya Kamble',
-      empCode: 'SMKC-PWD-0404',
-      firstName: 'Priya',
-      lastName: 'Kamble',
-      designation: 'Civil Road Maintenance Supervisor',
-      departmentId: 'dept-pwd',
-      phone: '9850112266',
-      wardId: 'ward-04', // Permanent Ward 4
-    },
-  ];
+  // 5. Seed Fixed Ward Supervisors (1 per ward, Wards 1..20) & 2 Field Staff per Ward (Wards 1..20)
+  // Supervisor ID: supervisor_<ward_no>, Password: sup_<ward_no>
+  // Field Staff 1: emp_<ward_no>, Password: emp_<ward_no>
+  // Field Staff 2: emp_<ward_no>_2, Password: emp_<ward_no>_2
+  const wardNumbers = Array.from({ length: 20 }, (_, i) => i + 1);
+  const deptIds = ['dept-swm', 'dept-wss', 'dept-health', 'dept-pwd', 'dept-tp'];
 
-  for (const e of employees) {
-    // Insert user
+  const supPasswords = await Promise.all(
+    wardNumbers.map((w) => bcrypt.hash(`sup_${w}`, saltRounds))
+  );
+  const emp1Passwords = await Promise.all(
+    wardNumbers.map((w) => bcrypt.hash(`emp_${w}`, saltRounds))
+  );
+  const emp2Passwords = await Promise.all(
+    wardNumbers.map((w) => bcrypt.hash(`emp_${w}_2`, saltRounds))
+  );
+
+  for (let idx = 0; idx < wardNumbers.length; idx++) {
+    const w = wardNumbers[idx];
+    const wPad = String(w).padStart(2, '0');
+    const wardId = `ward-${wPad}`;
+    const deptId = deptIds[idx % deptIds.length];
+
+    // 5a. Fixed Ward Supervisor
+    const supUserId = `user-supervisor-${w}`;
+    const supUsername = `supervisor_${w}`;
+    const supEmpId = `emp-sup-w${wPad}`;
+    const supCode = `SMKC-SUP-W${wPad}`;
+    const supPhone = `982210${wPad}00`;
+
     await db.execute(
       `INSERT INTO users (id, username, email, password_hash, full_name, phone, is_active, created_at, updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, 1, $7, $7)
        ON CONFLICT (username) DO NOTHING`,
-      [e.userId, e.username, e.email, employeePasswordHash, e.fullName, e.phone, now]
+      [
+        supUserId,
+        supUsername,
+        `supervisor.${w}@smkc.gov.in`,
+        supPasswords[idx],
+        `Ward ${w} Supervisor`,
+        supPhone,
+        now,
+      ]
     );
-
-    // Assign role
     await db.execute(
       `INSERT INTO user_roles (id, user_id, role_id, created_at)
-       VALUES ($1, $2, $3, $4)
+       VALUES ($1, $2, 'role-supervisor', $3)
        ON CONFLICT (user_id, role_id) DO NOTHING`,
-      [`ur-${e.userId}`, e.userId, 'role-field-employee', now]
+      [`ur-${supUserId}`, supUserId, now]
     );
-
-    // Insert employee record
-    const empId = `emp-${e.empCode.toLowerCase()}`;
     await db.execute(
       `INSERT INTO employees (id, user_id, employee_code, first_name, last_name, designation, department_id, phone, status, created_at, updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'ACTIVE', $9, $9)
        ON CONFLICT (employee_code) DO NOTHING`,
-      [empId, e.userId, e.empCode, e.firstName, e.lastName, e.designation, e.departmentId, e.phone, now]
+      [
+        supEmpId,
+        supUserId,
+        supCode,
+        `Ward ${w}`,
+        'Supervisor',
+        `Ward ${w} Supervisor`,
+        deptId,
+        supPhone,
+        now,
+      ]
     );
-
-    // Insert permanent ward assignment
-    const assignId = `assign-${empId}-${e.wardId}`;
     await db.execute(
       `INSERT INTO employee_ward_assignments (id, employee_id, ward_id, assigned_by, effective_from, is_active, notes, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, 1, 'Official permanent municipal ward posting', $5, $5)
+       VALUES ($1, $2, $3, 'user-admin', $4, 1, $5, $4, $4)
        ON CONFLICT (id) DO NOTHING`,
-      [assignId, empId, e.wardId, 'user-admin', now]
+      [`assign-${supEmpId}`, supEmpId, wardId, now, `Ward ${w} Supervisor fixed ward assignment`]
     );
+    await db.execute(
+      `INSERT INTO ward_supervisor_assignments (id, supervisor_user_id, ward_id, assigned_by, effective_from, is_active, created_at)
+       VALUES ($1, $2, $3, 'user-admin', $4, 1, $4)
+       ON CONFLICT (id) DO NOTHING`,
+      [`wsa-sup-w${wPad}`, supUserId, wardId, now]
+    );
+
+    // 5b. Two Fixed Field Employees for this Ward
+    const wardEmployees = [
+      {
+        userId: `user-emp-${w}-1`,
+        username: `emp_${w}`,
+        passwordHash: emp1Passwords[idx],
+        empId: `emp-w${wPad}-1`,
+        empCode: `SMKC-EMP-W${wPad}-1`,
+        firstName: `Ward ${w}`,
+        lastName: 'Staff 1',
+        designation: 'Sanitation & Field Worker',
+        phone: `9850${wPad}1001`,
+      },
+      {
+        userId: `user-emp-${w}-2`,
+        username: `emp_${w}_2`,
+        passwordHash: emp2Passwords[idx],
+        empId: `emp-w${wPad}-2`,
+        empCode: `SMKC-EMP-W${wPad}-2`,
+        firstName: `Ward ${w}`,
+        lastName: 'Staff 2',
+        designation: 'Field Cleaning Staff',
+        phone: `9850${wPad}1002`,
+      },
+    ];
+
+    for (const emp of wardEmployees) {
+      await db.execute(
+        `INSERT INTO users (id, username, email, password_hash, full_name, phone, is_active, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, 1, $7, $7)
+         ON CONFLICT (username) DO NOTHING`,
+        [
+          emp.userId,
+          emp.username,
+          `${emp.username}@smkc.gov.in`,
+          emp.passwordHash,
+          `${emp.firstName} ${emp.lastName}`,
+          emp.phone,
+          now,
+        ]
+      );
+      await db.execute(
+        `INSERT INTO user_roles (id, user_id, role_id, created_at)
+         VALUES ($1, $2, 'role-field-employee', $3)
+         ON CONFLICT (user_id, role_id) DO NOTHING`,
+        [`ur-${emp.userId}`, emp.userId, now]
+      );
+      await db.execute(
+        `INSERT INTO employees (id, user_id, employee_code, first_name, last_name, designation, department_id, phone, status, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'ACTIVE', $9, $9)
+         ON CONFLICT (employee_code) DO NOTHING`,
+        [
+          emp.empId,
+          emp.userId,
+          emp.empCode,
+          emp.firstName,
+          emp.lastName,
+          emp.designation,
+          deptId,
+          emp.phone,
+          now,
+        ]
+      );
+      await db.execute(
+        `INSERT INTO employee_ward_assignments (id, employee_id, ward_id, assigned_by, effective_from, is_active, notes, created_at, updated_at)
+         VALUES ($1, $2, $3, 'user-admin', $4, 1, 'Fixed ward deployment', $4, $4)
+         ON CONFLICT (id) DO NOTHING`,
+        [`assign-${emp.empId}`, emp.empId, wardId, now]
+      );
+    }
   }
 
-  // 7. Seed Supervisor-Ward Assignments
-  await db.execute(
-    `INSERT INTO ward_supervisor_assignments (id, supervisor_user_id, ward_id, assigned_by, effective_from, is_active, created_at)
-     VALUES ($1, $2, $3, $4, $5, 1, $5)
-     ON CONFLICT (id) DO NOTHING`,
-    ['wsa-sup-sangli-w1', 'user-sup-sangli', 'ward-01', 'user-admin', now]
-  );
-  await db.execute(
-    `INSERT INTO ward_supervisor_assignments (id, supervisor_user_id, ward_id, assigned_by, effective_from, is_active, created_at)
-     VALUES ($1, $2, $3, $4, $5, 1, $5)
-     ON CONFLICT (id) DO NOTHING`,
-    ['wsa-sup-sangli-w2', 'user-sup-sangli', 'ward-02', 'user-admin', now]
-  );
-  await db.execute(
-    `INSERT INTO ward_supervisor_assignments (id, supervisor_user_id, ward_id, assigned_by, effective_from, is_active, created_at)
-     VALUES ($1, $2, $3, $4, $5, 1, $5)
-     ON CONFLICT (id) DO NOTHING`,
-    ['wsa-sup-miraj-w3', 'user-sup-miraj', 'ward-03', 'user-admin', now]
-  );
-
-  console.log('[Database Seed] Master data successfully seeded.');
+  console.log('[Database Seed] Seeded 3 admin/officer accounts, 20 fixed ward supervisors, and 40 ward field employees.');
 }
 
 if (require.main === module) {
-  runSeeds()
+  const resetUsers = process.argv.includes('--reset');
+  runSeeds({ resetUsers })
     .then(() => {
       console.log('[Database Seed] Complete.');
       process.exit(0);

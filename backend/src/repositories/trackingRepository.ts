@@ -87,9 +87,11 @@ export class TrackingRepository {
   /**
    * Ingests a batch of continuous 5-minute GPS updates.
    * Records are immutable and preserved forever in location_history.
+   * Includes duplicate and replay protection against re-transmitted offline batches.
    */
   async insertBatch(
     points: Array<{
+      id?: string;
       trackingSessionId: string;
       employeeId: string;
       attendanceId: string;
@@ -108,7 +110,19 @@ export class TrackingRepository {
     return await this.connection.transaction(async (trx) => {
       let count = 0;
       for (const p of points) {
-        const id = uuidv4();
+        const id = p.id || uuidv4();
+
+        // Idempotency / Replay protection: skip if point already exists by id or timestamp within session
+        const existing = await trx.queryOne<{ id: string }>(
+          `SELECT id FROM location_history
+           WHERE id = $1 OR (tracking_session_id = $2 AND device_timestamp = $3)
+           LIMIT 1`,
+          [id, p.trackingSessionId, p.deviceTimestamp]
+        );
+        if (existing) {
+          continue;
+        }
+
         await trx.execute(
           `INSERT INTO location_history (
              id, tracking_session_id, employee_id, attendance_id,
@@ -134,14 +148,16 @@ export class TrackingRepository {
         count++;
       }
 
-      // Increment total_points count in tracking_session
-      const sessionId = points[0].trackingSessionId;
-      await trx.execute(
-        `UPDATE tracking_sessions
-         SET total_points = total_points + $1, updated_at = $2
-         WHERE id = $3`,
-        [count, now, sessionId]
-      );
+      // Increment total_points count in tracking_session only by newly inserted records
+      if (count > 0) {
+        const sessionId = points[0].trackingSessionId;
+        await trx.execute(
+          `UPDATE tracking_sessions
+           SET total_points = total_points + $1, updated_at = $2
+           WHERE id = $3`,
+          [count, now, sessionId]
+        );
+      }
 
       return count;
     });
@@ -156,6 +172,7 @@ export class TrackingRepository {
     latitude: number;
     longitude: number;
     accuracy: number;
+    boundaryDatasetId?: string | null;
   }): Promise<GeofenceEvent> {
     const id = uuidv4();
     const now = new Date().toISOString();
@@ -164,9 +181,9 @@ export class TrackingRepository {
       await trx.execute(
         `INSERT INTO geofence_events (
            id, tracking_session_id, employee_id, ward_id, event_type,
-           event_timestamp, latitude, longitude, accuracy, resolved, created_at
+           event_timestamp, latitude, longitude, accuracy, boundary_dataset_id, resolved, created_at
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 0, $10)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11)`,
         [
           id,
           data.trackingSessionId,
@@ -177,6 +194,7 @@ export class TrackingRepository {
           data.latitude,
           data.longitude,
           data.accuracy,
+          data.boundaryDatasetId || null,
           now,
         ]
       );
@@ -259,9 +277,17 @@ export class TrackingRepository {
     return await this.connection.query<LocationPoint>(sql, [employeeId, dateStr]);
   }
 
+  async getGeofenceEventById(eventId: string): Promise<{ id: string; ward_id: string; employee_id: string } | null> {
+    return await this.connection.queryOne<{ id: string; ward_id: string; employee_id: string }>(
+      'SELECT id, ward_id, employee_id FROM geofence_events WHERE id = $1',
+      [eventId]
+    );
+  }
+
   async getGeofenceEvents(filters?: {
     employeeId?: string;
     wardId?: string;
+    wardIds?: string[];
     resolved?: number;
   }): Promise<GeofenceEvent[]> {
     let sql = `
@@ -288,6 +314,14 @@ export class TrackingRepository {
     if (filters?.wardId) {
       sql += ` AND ge.ward_id = $${pIdx++}`;
       params.push(filters.wardId);
+    }
+    if (filters?.wardIds) {
+      if (filters.wardIds.length === 0) {
+        return [];
+      }
+      const placeholders = filters.wardIds.map(() => `$${pIdx++}`).join(', ');
+      sql += ` AND ge.ward_id IN (${placeholders})`;
+      params.push(...filters.wardIds);
     }
     if (filters?.resolved !== undefined) {
       sql += ` AND ge.resolved = $${pIdx++}`;

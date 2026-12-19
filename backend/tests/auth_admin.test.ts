@@ -32,15 +32,15 @@ describe('Phase 2: Authentication & Municipal Administration', () => {
       const res = await request(app)
         .post('/api/v1/auth/login')
         .send({
-          username: 'emp_rahul',
-          password: 'Field@123',
+          username: 'emp_14',
+          password: 'emp_14',
         });
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(res.body.data.user.employee).toBeDefined();
-      expect(res.body.data.user.employee.employeeCode).toBe('SMKC-SWM-0101');
-      expect(res.body.data.user.employee.wardNumber).toBe(1);
+      expect(res.body.data.user.employee.employeeCode).toBe('SMKC-EMP-W14-1');
+      expect(res.body.data.user.employee.wardNumber).toBe(14);
 
       employeeToken = res.body.data.accessToken;
       employeeRefreshToken = res.body.data.refreshToken;
@@ -95,8 +95,8 @@ describe('Phase 2: Authentication & Municipal Administration', () => {
         .set('Authorization', `Bearer ${employeeToken}`);
 
       expect(res.status).toBe(200);
-      expect(res.body.data.username).toBe('emp_rahul');
-      expect(res.body.data.employee.employeeCode).toBe('SMKC-SWM-0101');
+      expect(res.body.data.username).toBe('emp_14');
+      expect(res.body.data.employee.employeeCode).toBe('SMKC-EMP-W14-1');
     });
   });
 

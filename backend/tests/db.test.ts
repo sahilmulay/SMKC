@@ -23,17 +23,17 @@ describe('Database Integrity & Master Seed Data', () => {
     expect(codes).toContain('TOWN_PLANNING');
   });
 
-  it('should have 4 municipal wards with valid polygon boundary points', async () => {
+  it('should have 20 municipal wards with valid polygon boundary points', async () => {
     const wards = await db.query('SELECT * FROM wards ORDER BY ward_number');
-    expect(wards.length).toBe(4);
+    expect(wards.length).toBe(20);
 
     for (const ward of wards) {
       const points = await db.query(
-        'SELECT * FROM ward_boundary_points WHERE ward_id = $1 ORDER BY sequence_order',
+        'SELECT * FROM ward_boundary_points WHERE ward_id = $1 ORDER BY sequence_no',
         [ward.id]
       );
-      // Every polygon must have at least 3 points to form a closed 2D shape
-      expect(points.length).toBeGreaterThanOrEqual(3);
+      // Every polygon ring must have at least 4 coordinates (3 unique vertices + closure)
+      expect(points.length).toBeGreaterThanOrEqual(4);
     }
   });
 
@@ -47,8 +47,8 @@ describe('Database Integrity & Master Seed Data', () => {
     );
 
     expect(assignments.length).toBeGreaterThanOrEqual(4);
-    const rahul = assignments.find((a: any) => a.employee_code === 'SMKC-SWM-0101');
-    expect(rahul).toBeDefined();
-    expect(rahul.ward_number).toBe(1); // Rahul is permanently in Ward 1
+    const emp14 = assignments.find((a: any) => a.employee_code === 'SMKC-EMP-W14-1');
+    expect(emp14).toBeDefined();
+    expect(emp14.ward_number).toBe(14); // Rahul is permanently in Ward 14 (Gaonbhag)
   });
 });

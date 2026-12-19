@@ -2,19 +2,23 @@
 
 import React, { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { Settings, Shield, Server, Database, Smartphone, CheckCircle } from 'lucide-react';
+import { useLanguage } from '@/lib/i18n';
+import { Settings, Server, Database, Smartphone, CheckCircle, AlertCircle } from 'lucide-react';
 
 export default function SettingsPage() {
+  const { t } = useLanguage();
   const [mobileConfig, setMobileConfig] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchConfig = async () => {
       try {
+        setError(null);
         const res = await api.request('/config/mobile');
         setMobileConfig(res.data);
-      } catch (err) {
-        console.error('Failed to load system config', err);
+      } catch (err: any) {
+        setError(err.message || 'Failed to load system configuration.');
       } finally {
         setLoading(false);
       }
@@ -23,16 +27,21 @@ export default function SettingsPage() {
   }, []);
 
   return (
-    <div className="p-8 space-y-6 max-w-5xl mx-auto">
-      <div className="pb-6 border-b border-slate-200">
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-          <Settings className="w-6 h-6 text-sky-600" />
-          <span>System Settings & Remote Configuration</span>
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-5xl mx-auto bg-white">
+      <div className="pb-4 border-b border-slate-200">
+        <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+          <Settings className="w-6 h-6 text-blue-700" />
+          <span>{t('settingsTitle')}</span>
         </h1>
-        <p className="text-xs text-slate-500">
-          Runtime tuning for SMKC GeoPresence mobile clients and backend infrastructure
-        </p>
+        <p className="text-xs text-slate-600">{t('settingsSubtitle')}</p>
       </div>
+
+      {error && (
+        <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-2 text-xs text-rose-800">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Remote Configuration Card */}

@@ -8,6 +8,9 @@
     "web"
   ],
   "scripts": {
+    "start:local": "bash scripts/start_local_wireless.sh",
+    "stop:local": "bash scripts/stop_local_wireless.sh",
+    "publish:apk:local": "bash scripts/publish_local_apk.sh",
     "dev:backend": "npm run --prefix backend dev",
     "dev:web": "npm run --prefix web dev",
     "build:backend": "npm run --prefix backend build",

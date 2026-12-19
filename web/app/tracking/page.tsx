@@ -2,17 +2,17 @@
 
 import React, { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { api } from '@/lib/api';
+import { api, getGeofenceBadgeProps } from '@/lib/api';
+import { useLanguage } from '@/lib/i18n';
+import { VoiceGuidanceCard } from '@/components/VoiceGuidanceCard';
 import {
   MapPin,
-  Filter,
   Search,
   RefreshCw,
   Navigation,
-  ShieldCheck,
-  ShieldAlert,
   Clock,
-  Layers,
+  AlertCircle,
+  AlertTriangle,
 } from 'lucide-react';
 
 // Dynamic import with SSR disabled for Leaflet to prevent window reference issues
@@ -26,10 +26,14 @@ const MapComponent = dynamic(() => import('@/components/MapComponent'), {
 });
 
 export default function TrackingPage() {
+  const { t } = useLanguage();
   const [wards, setWards] = useState<any[]>([]);
   const [departments, setDepartments] = useState<any[]>([]);
   const [liveStaff, setLiveStaff] = useState<any[]>([]);
+  const [geoJsonData, setGeoJsonData] = useState<any>(null);
+  const [boundaryStatus, setBoundaryStatus] = useState<string>('DRAFT_POSITION_UNVERIFIED');
   const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
 
   // Filters
   const [selectedWard, setSelectedWard] = useState<string>('');
@@ -41,13 +45,22 @@ export default function TrackingPage() {
   const [selectedEmpId, setSelectedEmpId] = useState<string | null>(null);
   const [trail, setTrail] = useState<any[]>([]);
   const [loadingTrail, setLoadingTrail] = useState<boolean>(false);
+  const [trailLoadedForEmpId, setTrailLoadedForEmpId] = useState<string | null>(null);
+  const [focusMode, setFocusMode] = useState<'employee' | 'trail'>('employee');
+  const [focusNonce, setFocusNonce] = useState<number>(0);
 
   const fetchMasterData = async () => {
     try {
-      const [wardsList, deptsList] = await Promise.all([
+      const [wardsList, deptsList, geojsonRes] = await Promise.all([
         api.wards.list(),
         api.departments.list(),
+        api.wards.getGeoJson().catch(() => null),
       ]);
+
+      if (geojsonRes) {
+        setGeoJsonData(geojsonRes.geojson);
+        setBoundaryStatus(geojsonRes.status);
+      }
 
       // Fetch polygon boundary points for each ward
       const fullWards = await Promise.all(
@@ -70,13 +83,14 @@ export default function TrackingPage() {
 
   const fetchLiveTracking = async () => {
     try {
+      setError(null);
       const data = await api.tracking.getLive({
         wardId: selectedWard || undefined,
         departmentId: selectedDept || undefined,
       });
       setLiveStaff(data || []);
-    } catch (err) {
-      console.error('Error fetching live positions', err);
+    } catch (err: any) {
+      setError(err.message || 'Error fetching live field positions.');
     } finally {
       setLoading(false);
     }
@@ -94,17 +108,37 @@ export default function TrackingPage() {
     }
   }, [selectedWard, selectedDept, refreshInterval]);
 
-  const handleSelectEmployee = async (empId: string) => {
+  const loadTrailForEmployee = async (empId: string, mode: 'employee' | 'trail') => {
+    const switchingEmployee = selectedEmpId !== empId;
     setSelectedEmpId(empId);
+    setFocusMode(mode);
+    setFocusNonce((n) => n + 1);
+    if (switchingEmployee) {
+      setTrail([]);
+      setTrailLoadedForEmpId(null);
+    }
     setLoadingTrail(true);
     try {
       const breadcrumbs = await api.tracking.getTrail(empId);
       setTrail(breadcrumbs || []);
+      setTrailLoadedForEmpId(empId);
+      if (mode === 'trail') {
+        setFocusMode('trail');
+        setFocusNonce((n) => n + 1);
+      }
     } catch (err) {
       console.error('Failed to load trail', err);
     } finally {
       setLoadingTrail(false);
     }
+  };
+
+  const handleSelectEmployee = (empId: string) => {
+    void loadTrailForEmployee(empId, 'employee');
+  };
+
+  const handleReplayTrail = (empId: string) => {
+    void loadTrailForEmployee(empId, 'trail');
   };
 
   // Filter staff by search query
@@ -120,17 +154,26 @@ export default function TrackingPage() {
   const selectedEmployeeData = liveStaff.find((s) => s.employee_id === selectedEmpId);
 
   return (
-    <div className="p-6 space-y-6 max-w-7xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-5 max-w-7xl mx-auto bg-white">
+      {boundaryStatus === 'DRAFT_POSITION_UNVERIFIED' && (
+        <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-lg flex items-start gap-2.5 text-amber-950 text-xs">
+          <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          <span>
+            <strong>{t('draftBannerTitle')}:</strong> {t('draftBannerBody')}
+          </span>
+        </div>
+      )}
+
+      <VoiceGuidanceCard contextKey="live_tracking" />
+
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <MapPin className="w-6 h-6 text-sky-600" />
-            <span>SMKC Live Field GIS Tracking</span>
+          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+            <MapPin className="w-6 h-6 text-blue-700" />
+            <span>{t('liveTrackingTitle')}</span>
           </h1>
-          <p className="text-xs text-slate-500">
-            Real-time GPS tracking with Ray-Casting municipal ward geofence monitoring
-          </p>
+          <p className="text-xs text-slate-600">{t('liveTrackingSubtitle')}</p>
         </div>
 
         {/* Controls */}
@@ -160,6 +203,18 @@ export default function TrackingPage() {
           </button>
         </div>
       </div>
+
+      {error && (
+        <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-center justify-between text-xs text-rose-800">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <button onClick={fetchLiveTracking} className="px-2.5 py-1 bg-rose-100 rounded font-semibold">
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Filter Bar */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
@@ -211,8 +266,13 @@ export default function TrackingPage() {
         <div className="lg:col-span-3 h-[580px] rounded-xl overflow-hidden shadow-sm border border-slate-300">
           <MapComponent
             wards={wards}
+            geoJsonData={geoJsonData}
+            boundaryStatus={boundaryStatus}
             staff={filteredStaff}
+            selectedEmpId={selectedEmpId}
             selectedTrail={trail}
+            focusMode={focusMode}
+            focusNonce={focusNonce}
             onSelectEmployee={handleSelectEmployee}
           />
         </div>
@@ -220,19 +280,16 @@ export default function TrackingPage() {
         {/* Selected Field Worker Details & Breadcrumbs */}
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4 flex flex-col justify-between">
           <div>
-            <h3 className="text-sm font-bold text-slate-900 border-b pb-2 flex items-center justify-between">
+            <h3 className="text-sm font-bold text-slate-900 border-b pb-2 flex items-center justify-between gap-2">
               <span>Field Worker Details</span>
-              {selectedEmployeeData && (
-                <span
-                  className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                    selectedEmployeeData.geofence_status === 'INSIDE_WARD'
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-rose-100 text-rose-800'
-                  }`}
-                >
-                  {selectedEmployeeData.geofence_status === 'INSIDE_WARD' ? 'INSIDE' : 'OUTSIDE'}
-                </span>
-              )}
+              {selectedEmployeeData && (() => {
+                const badge = getGeofenceBadgeProps(selectedEmployeeData.geofence_status);
+                return (
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${badge.className}`}>
+                    {badge.label}
+                  </span>
+                );
+              })()}
             </h3>
 
             {selectedEmployeeData ? (
@@ -252,16 +309,20 @@ export default function TrackingPage() {
 
                 <div className="pt-2 border-t">
                   <button
-                    onClick={() => handleSelectEmployee(selectedEmployeeData.employee_id)}
+                    onClick={() => handleReplayTrail(selectedEmployeeData.employee_id)}
                     disabled={loadingTrail}
                     className="w-full py-2 bg-amber-500 hover:bg-amber-600 text-white font-semibold rounded-lg text-xs flex items-center justify-center gap-1.5 transition disabled:opacity-50"
                   >
                     <Navigation className="w-3.5 h-3.5" />
                     <span>{loadingTrail ? 'Loading Trail...' : 'Replay Movement Trail'}</span>
                   </button>
-                  {trail.length > 0 && (
-                    <p className="text-[11px] text-amber-700 font-medium text-center mt-1">
-                      Rendered {trail.length} GPS breadcrumb points on map
+                  {trailLoadedForEmpId === selectedEmployeeData.employee_id && (
+                    <p className="text-[11px] text-amber-800 font-medium text-center mt-1.5">
+                      {trail.length === 0
+                        ? 'No GPS trail points recorded for today.'
+                        : trail.length === 1
+                        ? '1 GPS breadcrumb recorded (Check-In point highlighted on map). Walk/5-min points connect once synced.'
+                        : `Rendered ${trail.length} GPS breadcrumb points on map.`}
                     </p>
                   )}
                 </div>

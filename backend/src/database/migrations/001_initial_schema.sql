@@ -15,31 +15,7 @@ CREATE TABLE IF NOT EXISTS departments (
     updated_at TIMESTAMP NOT NULL
 );
 
--- 2. Wards Table
-CREATE TABLE IF NOT EXISTS wards (
-    id VARCHAR(36) PRIMARY KEY,
-    ward_number INTEGER NOT NULL UNIQUE,
-    name VARCHAR(100) NOT NULL,
-    description VARCHAR(255),
-    area_sq_km NUMERIC(8, 3),
-    is_active SMALLINT NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
-    created_at TIMESTAMP NOT NULL,
-    updated_at TIMESTAMP NOT NULL
-);
-
--- 3. Ward Boundary Points (Ordered vertices of the municipal polygon)
-CREATE TABLE IF NOT EXISTS ward_boundary_points (
-    id VARCHAR(36) PRIMARY KEY,
-    ward_id VARCHAR(36) NOT NULL REFERENCES wards(id) ON DELETE CASCADE,
-    sequence_order INTEGER NOT NULL,
-    latitude NUMERIC(10, 7) NOT NULL,
-    longitude NUMERIC(10, 7) NOT NULL,
-    created_at TIMESTAMP NOT NULL,
-    CONSTRAINT uq_ward_seq UNIQUE (ward_id, sequence_order)
-);
-CREATE INDEX IF NOT EXISTS idx_wbp_ward_seq ON ward_boundary_points(ward_id, sequence_order);
-
--- 4. Users Table (System Credentials & Authentication)
+-- 2. Users Table (System Credentials & Authentication - Created before FK references)
 CREATE TABLE IF NOT EXISTS users (
     id VARCHAR(36) PRIMARY KEY,
     username VARCHAR(50) NOT NULL UNIQUE,
@@ -52,7 +28,7 @@ CREATE TABLE IF NOT EXISTS users (
     updated_at TIMESTAMP NOT NULL
 );
 
--- 5. Roles Table
+-- 3. Roles Table
 CREATE TABLE IF NOT EXISTS roles (
     id VARCHAR(36) PRIMARY KEY,
     name VARCHAR(50) NOT NULL UNIQUE,
@@ -60,7 +36,7 @@ CREATE TABLE IF NOT EXISTS roles (
     created_at TIMESTAMP NOT NULL
 );
 
--- 6. User Roles Mapping Table
+-- 4. User Roles Mapping Table
 CREATE TABLE IF NOT EXISTS user_roles (
     id VARCHAR(36) PRIMARY KEY,
     user_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -71,7 +47,73 @@ CREATE TABLE IF NOT EXISTS user_roles (
 CREATE INDEX IF NOT EXISTS idx_ur_user ON user_roles(user_id);
 CREATE INDEX IF NOT EXISTS idx_ur_role ON user_roles(role_id);
 
--- 7. Employees Table
+-- 5. Boundary Datasets Table (Dataset lifecycle, immutability & positional accuracy tracking)
+CREATE TABLE IF NOT EXISTS boundary_datasets (
+    id VARCHAR(36) PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    source_filename VARCHAR(255) NOT NULL,
+    source_checksum VARCHAR(64) NOT NULL,
+    crs VARCHAR(50) NOT NULL,
+    status VARCHAR(40) NOT NULL CHECK (status IN ('DRAFT_POSITION_UNVERIFIED', 'VERIFIED', 'ACTIVE', 'RETIRED')),
+    positional_accuracy_meters NUMERIC(10, 2),
+    approved_by VARCHAR(36) REFERENCES users(id) ON DELETE RESTRICT,
+    approved_at TIMESTAMP,
+    metadata_json TEXT,
+    created_at TIMESTAMP NOT NULL,
+    CONSTRAINT chk_bd_active_approval CHECK (status != 'ACTIVE' OR (approved_by IS NOT NULL AND approved_at IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_bd_status ON boundary_datasets(status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_bd_single_active ON boundary_datasets (status) WHERE status = 'ACTIVE';
+
+-- 6. Wards Table
+CREATE TABLE IF NOT EXISTS wards (
+    id VARCHAR(36) PRIMARY KEY,
+    ward_number INTEGER NOT NULL UNIQUE,
+    name VARCHAR(100) NOT NULL,
+    locality VARCHAR(255),
+    description VARCHAR(255),
+    area_sq_km NUMERIC(8, 3),
+    population INTEGER,
+    sc_pop INTEGER,
+    st_pop INTEGER,
+    is_active SMALLINT NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+-- 7. Ward Boundaries Table (Versioned GeoJSON polygons per dataset)
+CREATE TABLE IF NOT EXISTS ward_boundaries (
+    id VARCHAR(36) PRIMARY KEY,
+    ward_id VARCHAR(36) NOT NULL REFERENCES wards(id) ON DELETE CASCADE,
+    boundary_dataset_id VARCHAR(36) NOT NULL REFERENCES boundary_datasets(id) ON DELETE CASCADE,
+    geojson_geometry TEXT NOT NULL,
+    area_km2 NUMERIC(8, 3),
+    population INTEGER,
+    sc_pop INTEGER,
+    st_pop INTEGER,
+    locality VARCHAR(255),
+    created_at TIMESTAMP NOT NULL,
+    CONSTRAINT uq_ward_dataset UNIQUE (ward_id, boundary_dataset_id)
+);
+CREATE INDEX IF NOT EXISTS idx_wb_dataset ON ward_boundaries(boundary_dataset_id);
+CREATE INDEX IF NOT EXISTS idx_wb_ward ON ward_boundaries(ward_id);
+
+-- 8. Ward Boundary Points (Ordered vertices of municipal polygons)
+CREATE TABLE IF NOT EXISTS ward_boundary_points (
+    id VARCHAR(36) PRIMARY KEY,
+    boundary_dataset_id VARCHAR(36) NOT NULL REFERENCES boundary_datasets(id) ON DELETE CASCADE,
+    ward_id VARCHAR(36) NOT NULL REFERENCES wards(id) ON DELETE CASCADE,
+    ring_index INTEGER NOT NULL DEFAULT 0,
+    sequence_no INTEGER NOT NULL,
+    longitude NUMERIC(10, 7) NOT NULL,
+    latitude NUMERIC(10, 7) NOT NULL,
+    created_at TIMESTAMP NOT NULL,
+    CONSTRAINT uq_wbp_ds_ward_ring_seq UNIQUE (boundary_dataset_id, ward_id, ring_index, sequence_no)
+);
+CREATE INDEX IF NOT EXISTS idx_wbp_ds_ward ON ward_boundary_points(boundary_dataset_id, ward_id);
+CREATE INDEX IF NOT EXISTS idx_wbp_ds_ward_ring ON ward_boundary_points(boundary_dataset_id, ward_id, ring_index, sequence_no);
+
+-- 9. Employees Table
 CREATE TABLE IF NOT EXISTS employees (
     id VARCHAR(36) PRIMARY KEY,
     user_id VARCHAR(36) NOT NULL UNIQUE REFERENCES users(id) ON DELETE RESTRICT,
@@ -88,7 +130,7 @@ CREATE TABLE IF NOT EXISTS employees (
 CREATE INDEX IF NOT EXISTS idx_emp_dept ON employees(department_id);
 CREATE INDEX IF NOT EXISTS idx_emp_code ON employees(employee_code);
 
--- 8. Employee Ward Assignments (Permanent Municipal Ward Assignments)
+-- 10. Employee Ward Assignments (Permanent Municipal Ward Assignments)
 CREATE TABLE IF NOT EXISTS employee_ward_assignments (
     id VARCHAR(36) PRIMARY KEY,
     employee_id VARCHAR(36) NOT NULL REFERENCES employees(id) ON DELETE RESTRICT,
@@ -104,7 +146,7 @@ CREATE TABLE IF NOT EXISTS employee_ward_assignments (
 CREATE INDEX IF NOT EXISTS idx_ewa_emp_active ON employee_ward_assignments(employee_id, is_active);
 CREATE INDEX IF NOT EXISTS idx_ewa_ward ON employee_ward_assignments(ward_id);
 
--- 9. Ward Supervisor Assignments
+-- 11. Ward Supervisor Assignments
 CREATE TABLE IF NOT EXISTS ward_supervisor_assignments (
     id VARCHAR(36) PRIMARY KEY,
     supervisor_user_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
@@ -118,7 +160,7 @@ CREATE TABLE IF NOT EXISTS ward_supervisor_assignments (
 CREATE INDEX IF NOT EXISTS idx_wsa_sup_active ON ward_supervisor_assignments(supervisor_user_id, is_active);
 CREATE INDEX IF NOT EXISTS idx_wsa_ward ON ward_supervisor_assignments(ward_id);
 
--- 10. Attendance Table
+-- 12. Attendance Table
 CREATE TABLE IF NOT EXISTS attendance (
     id VARCHAR(36) PRIMARY KEY,
     employee_id VARCHAR(36) NOT NULL REFERENCES employees(id) ON DELETE RESTRICT,
@@ -128,12 +170,13 @@ CREATE TABLE IF NOT EXISTS attendance (
     check_in_lat NUMERIC(10, 7) NOT NULL,
     check_in_lng NUMERIC(10, 7) NOT NULL,
     check_in_accuracy NUMERIC(6, 2) NOT NULL,
-    check_in_status VARCHAR(30) NOT NULL DEFAULT 'INSIDE_WARD' CHECK (check_in_status IN ('INSIDE_WARD', 'OUTSIDE_WARD', 'UNCERTAIN')),
+    check_in_status VARCHAR(35) NOT NULL DEFAULT 'INSIDE_WARD' CHECK (check_in_status IN ('INSIDE_WARD', 'OUTSIDE_WARD', 'UNCERTAIN', 'BOUNDARY_PENDING_VERIFICATION')),
     check_out_time TIMESTAMP,
     check_out_lat NUMERIC(10, 7),
     check_out_lng NUMERIC(10, 7),
     check_out_accuracy NUMERIC(6, 2),
-    check_out_status VARCHAR(30) CHECK (check_out_status IS NULL OR check_out_status IN ('INSIDE_WARD', 'OUTSIDE_WARD', 'UNCERTAIN')),
+    check_out_status VARCHAR(35) CHECK (check_out_status IS NULL OR check_out_status IN ('INSIDE_WARD', 'OUTSIDE_WARD', 'UNCERTAIN', 'BOUNDARY_PENDING_VERIFICATION')),
+    boundary_dataset_id VARCHAR(36) REFERENCES boundary_datasets(id),
     total_duty_minutes INTEGER NOT NULL DEFAULT 0,
     final_status VARCHAR(30) NOT NULL DEFAULT 'PRESENT' CHECK (final_status IN ('PRESENT', 'ABSENT', 'HALF_DAY', 'IRREGULAR')),
     created_at TIMESTAMP NOT NULL,
@@ -144,7 +187,7 @@ CREATE INDEX IF NOT EXISTS idx_att_date ON attendance(attendance_date);
 CREATE INDEX IF NOT EXISTS idx_att_emp ON attendance(employee_id);
 CREATE INDEX IF NOT EXISTS idx_att_ward ON attendance(ward_id);
 
--- 11. Attendance Photos Table
+-- 13. Attendance Photos Table
 CREATE TABLE IF NOT EXISTS attendance_photos (
     id VARCHAR(36) PRIMARY KEY,
     attendance_id VARCHAR(36) NOT NULL REFERENCES attendance(id) ON DELETE CASCADE,
@@ -160,7 +203,7 @@ CREATE TABLE IF NOT EXISTS attendance_photos (
 );
 CREATE INDEX IF NOT EXISTS idx_ap_att ON attendance_photos(attendance_id);
 
--- 12. Tracking Sessions Table
+-- 14. Tracking Sessions Table
 CREATE TABLE IF NOT EXISTS tracking_sessions (
     id VARCHAR(36) PRIMARY KEY,
     attendance_id VARCHAR(36) NOT NULL UNIQUE REFERENCES attendance(id) ON DELETE CASCADE,
@@ -175,7 +218,7 @@ CREATE TABLE IF NOT EXISTS tracking_sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_ts_emp_status ON tracking_sessions(employee_id, status);
 
--- 13. Location History Table (Immutable breadcrumb trail)
+-- 15. Location History Table (Immutable breadcrumb trail)
 CREATE TABLE IF NOT EXISTS location_history (
     id VARCHAR(36) PRIMARY KEY,
     tracking_session_id VARCHAR(36) NOT NULL REFERENCES tracking_sessions(id) ON DELETE CASCADE,
@@ -186,7 +229,7 @@ CREATE TABLE IF NOT EXISTS location_history (
     accuracy NUMERIC(6, 2) NOT NULL,
     device_timestamp TIMESTAMP NOT NULL,
     server_receipt_timestamp TIMESTAMP NOT NULL,
-    geofence_status VARCHAR(30) NOT NULL CHECK (geofence_status IN ('INSIDE_WARD', 'OUTSIDE_WARD', 'UNCERTAIN')),
+    geofence_status VARCHAR(35) NOT NULL CHECK (geofence_status IN ('INSIDE_WARD', 'OUTSIDE_WARD', 'UNCERTAIN', 'BOUNDARY_PENDING_VERIFICATION')),
     is_mock SMALLINT NOT NULL DEFAULT 0 CHECK (is_mock IN (0, 1)),
     sync_status VARCHAR(20) NOT NULL DEFAULT 'SYNCED' CHECK (sync_status IN ('SYNCED', 'OFFLINE_RECOVERED')),
     created_at TIMESTAMP NOT NULL
@@ -195,7 +238,7 @@ CREATE INDEX IF NOT EXISTS idx_lh_session ON location_history(tracking_session_i
 CREATE INDEX IF NOT EXISTS idx_lh_emp_time ON location_history(employee_id, device_timestamp);
 CREATE INDEX IF NOT EXISTS idx_lh_status ON location_history(geofence_status);
 
--- 14. Geofence Events Table (Transition log & supervisor authorization)
+-- 16. Geofence Events Table (Transition log & supervisor authorization)
 CREATE TABLE IF NOT EXISTS geofence_events (
     id VARCHAR(36) PRIMARY KEY,
     tracking_session_id VARCHAR(36) NOT NULL REFERENCES tracking_sessions(id) ON DELETE CASCADE,
@@ -206,6 +249,7 @@ CREATE TABLE IF NOT EXISTS geofence_events (
     latitude NUMERIC(10, 7) NOT NULL,
     longitude NUMERIC(10, 7) NOT NULL,
     accuracy NUMERIC(6, 2) NOT NULL,
+    boundary_dataset_id VARCHAR(36) REFERENCES boundary_datasets(id),
     resolved SMALLINT NOT NULL DEFAULT 0 CHECK (resolved IN (0, 1)),
     reviewed_by VARCHAR(36) REFERENCES users(id) ON DELETE RESTRICT,
     review_notes VARCHAR(255),
@@ -216,7 +260,7 @@ CREATE INDEX IF NOT EXISTS idx_ge_emp ON geofence_events(employee_id);
 CREATE INDEX IF NOT EXISTS idx_ge_ward ON geofence_events(ward_id);
 CREATE INDEX IF NOT EXISTS idx_ge_resolved ON geofence_events(resolved);
 
--- 15. User Sessions Table (Refresh token tracking & revocation)
+-- 17. User Sessions Table (Refresh token tracking & revocation)
 CREATE TABLE IF NOT EXISTS user_sessions (
     id VARCHAR(36) PRIMARY KEY,
     user_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -230,7 +274,7 @@ CREATE TABLE IF NOT EXISTS user_sessions (
 CREATE INDEX IF NOT EXISTS idx_us_user ON user_sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_us_token_hash ON user_sessions(refresh_token_hash);
 
--- 16. Audit Logs Table
+-- 18. Audit Logs Table
 CREATE TABLE IF NOT EXISTS audit_logs (
     id VARCHAR(36) PRIMARY KEY,
     user_id VARCHAR(36) REFERENCES users(id) ON DELETE SET NULL,
@@ -246,7 +290,7 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 CREATE INDEX IF NOT EXISTS idx_al_entity ON audit_logs(entity_type, entity_id);
 CREATE INDEX IF NOT EXISTS idx_al_user ON audit_logs(user_id);
 
--- 17. Report Jobs Table
+-- 19. Report Jobs Table
 CREATE TABLE IF NOT EXISTS report_jobs (
     id VARCHAR(36) PRIMARY KEY,
     requested_by VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE RESTRICT,

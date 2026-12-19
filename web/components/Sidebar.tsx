@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -13,41 +13,58 @@ import {
   Settings,
   LogOut,
   Layers,
+  Menu,
+  X,
+  Camera,
 } from 'lucide-react';
 import { useAuth } from '@/lib/authContext';
+import { AppLang, LANGUAGE_LABELS, useLanguage } from '@/lib/i18n';
 
 export function Sidebar() {
   const pathname = usePathname();
   const { user, logout } = useAuth();
+  const { lang, setLang, t } = useLanguage();
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   const navItems = [
-    { label: 'Overview', href: '/dashboard', icon: LayoutDashboard },
-    { label: 'Live GIS Tracking', href: '/tracking', icon: MapPin },
-    { label: 'Employees & Wards', href: '/employees', icon: Users },
-    { label: 'Municipal Wards', href: '/wards', icon: Layers },
-    { label: 'Geofence Breaches', href: '/geofence-events', icon: ShieldAlert },
-    { label: 'Official Reports', href: '/reports', icon: FileSpreadsheet },
-    { label: 'Departments', href: '/departments', icon: Building2 },
-    { label: 'Settings', href: '/settings', icon: Settings },
+    { label: t('navOverview'), href: '/dashboard', icon: LayoutDashboard },
+    { label: t('navTracking'), href: '/tracking', icon: MapPin },
+    { label: 'Work Photos', href: '/work-photos', icon: Camera },
+    { label: t('navEmployees'), href: '/employees', icon: Users },
+    { label: t('navWards'), href: '/wards', icon: Layers },
+    { label: t('navBreaches'), href: '/geofence-events', icon: ShieldAlert },
+    { label: t('navReports'), href: '/reports', icon: FileSpreadsheet },
+    { label: t('navDepartments'), href: '/departments', icon: Building2 },
+    { label: t('navSettings'), href: '/settings', icon: Settings },
   ];
 
-  if (pathname === '/login') return null;
+  if (pathname === '/login' || pathname === '/') return null;
 
-  return (
-    <aside className="w-64 bg-slate-900 text-slate-100 flex flex-col min-h-screen border-r border-slate-800">
-      {/* Brand Header */}
-      <div className="p-5 border-b border-slate-800 flex items-center gap-3">
-        <div className="w-10 h-10 rounded-lg bg-sky-600 flex items-center justify-center font-bold text-white shadow-md">
-          GP
+  const sidebarContent = (
+    <div className="flex flex-col h-full bg-white text-slate-900 border-r border-slate-200 w-64">
+      {/* Simple Municipal Brand Header */}
+      <div className="p-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-lg bg-blue-700 flex items-center justify-center font-bold text-white text-sm">
+            GP
+          </div>
+          <div className="min-w-0">
+            <h1 className="font-bold text-sm text-slate-900 truncate">{t('brandTitle')}</h1>
+            <p className="text-[11px] text-slate-600 truncate">{t('brandSubtitle')}</p>
+          </div>
         </div>
-        <div>
-          <h1 className="font-bold text-base tracking-wide text-white">GeoPresence</h1>
-          <p className="text-xs text-sky-400 font-medium">SMKC Sangli • 2026</p>
-        </div>
+        <button
+          type="button"
+          onClick={() => setMobileOpen(false)}
+          aria-label="Close navigation menu"
+          className="lg:hidden p-1.5 rounded text-slate-600 hover:bg-slate-100"
+        >
+          <X className="w-5 h-5" />
+        </button>
       </div>
 
       {/* Navigation Items */}
-      <nav className="flex-1 p-3 space-y-1">
+      <nav className="flex-1 p-3 space-y-1 overflow-y-auto" aria-label="Main navigation">
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = pathname === item.href;
@@ -55,35 +72,113 @@ export function Sidebar() {
             <Link
               key={item.href}
               href={item.href}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+              onClick={() => setMobileOpen(false)}
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
                 isActive
-                  ? 'bg-sky-600 text-white shadow-sm'
-                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                  ? 'bg-blue-700 text-white'
+                  : 'text-slate-800 hover:bg-slate-100'
               }`}
             >
-              <Icon className="w-4 h-4" />
-              <span>{item.label}</span>
+              <Icon className="w-4 h-4 shrink-0" />
+              <span className="truncate">{item.label}</span>
             </Link>
           );
         })}
       </nav>
 
+      {/* Language Switcher */}
+      <div className="px-3 py-2.5 border-t border-slate-200 space-y-1.5">
+        <p className="text-[11px] font-bold text-slate-600 uppercase">{t('languageLabel')}</p>
+        <div className="grid grid-cols-3 gap-1">
+          {(['en', 'mr', 'kn'] as AppLang[]).map((l) => (
+            <button
+              key={l}
+              type="button"
+              onClick={() => setLang(l, user?.id)}
+              className={`py-1.5 px-1 rounded text-xs font-semibold border transition ${
+                lang === l
+                  ? 'bg-blue-700 text-white border-blue-700'
+                  : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              {LANGUAGE_LABELS[l]}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* User Footer */}
       {user && (
-        <div className="p-4 border-t border-slate-800 bg-slate-950 flex items-center justify-between">
-          <div className="overflow-hidden">
-            <p className="text-xs font-semibold text-slate-200 truncate">{user.fullName}</p>
-            <p className="text-[11px] text-sky-400 truncate">{user.roles[0] || 'Official'}</p>
+        <div className="p-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-slate-900 truncate">{user.fullName}</p>
+            <p className="text-[11px] text-slate-600 truncate">{user.roles[0] || 'Official'}</p>
           </div>
           <button
+            type="button"
             onClick={() => logout()}
-            title="Log Out"
-            className="p-1.5 rounded-md hover:bg-slate-800 text-slate-400 hover:text-red-400 transition"
+            title={t('signOut')}
+            aria-label={t('signOut')}
+            className="p-2 rounded-md border border-slate-300 bg-white hover:bg-red-50 text-slate-700 hover:text-red-700 transition shrink-0"
           >
             <LogOut className="w-4 h-4" />
           </button>
         </div>
       )}
-    </aside>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Tablet / Mobile Top Bar */}
+      <div className="lg:hidden fixed top-0 left-0 right-0 z-40 h-14 bg-white border-b border-slate-200 px-4 flex items-center justify-between text-slate-900">
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            aria-label="Open navigation menu"
+            className="p-2 -ml-2 rounded-lg hover:bg-slate-100 text-slate-800"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+          <span className="font-bold text-sm">{t('brandTitle')}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <select
+            aria-label={t('languageLabel')}
+            value={lang}
+            onChange={(e) => setLang(e.target.value as AppLang, user?.id)}
+            className="border border-slate-300 rounded px-2 py-1 text-xs font-semibold bg-white text-slate-900"
+          >
+            {(['en', 'mr', 'kn'] as AppLang[]).map((l) => (
+              <option key={l} value={l}>
+                {LANGUAGE_LABELS[l]}
+              </option>
+            ))}
+          </select>
+          {user && (
+            <button
+              type="button"
+              onClick={() => logout()}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded border border-slate-300 text-xs font-semibold text-slate-800 hover:bg-red-50 hover:text-red-700"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>{t('signOut')}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Tablet / Mobile Slide-over Drawer */}
+      {mobileOpen && (
+        <div className="lg:hidden fixed inset-0 z-50 flex">
+          <div className="fixed inset-0 bg-slate-900/40" onClick={() => setMobileOpen(false)} />
+          <div className="relative z-10 h-full">{sidebarContent}</div>
+        </div>
+      )}
+
+      {/* Desktop / Laptop Static Sidebar */}
+      <aside className="hidden lg:flex w-64 shrink-0 min-h-screen">{sidebarContent}</aside>
+    </>
   );
 }

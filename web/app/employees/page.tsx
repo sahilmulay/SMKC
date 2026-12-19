@@ -3,12 +3,12 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/authContext';
+import { useLanguage } from '@/lib/i18n';
 import {
   Users,
   UserPlus,
   ArrowRightLeft,
   Search,
-  Filter,
   History,
   CheckCircle,
   XCircle,
@@ -18,10 +18,12 @@ import {
 
 export default function EmployeesPage() {
   const { hasRole } = useAuth();
+  const { t } = useLanguage();
   const [employees, setEmployees] = useState<any[]>([]);
   const [wards, setWards] = useState<any[]>([]);
   const [departments, setDepartments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Filters
   const [selectedDept, setSelectedDept] = useState('');
@@ -59,6 +61,7 @@ export default function EmployeesPage() {
   const fetchData = async () => {
     try {
       setLoading(true);
+      setLoadError(null);
       const [empList, wardList, deptList] = await Promise.all([
         api.employees.list({
           departmentId: selectedDept || undefined,
@@ -70,8 +73,8 @@ export default function EmployeesPage() {
       setEmployees(empList || []);
       setWards(wardList || []);
       setDepartments(deptList || []);
-    } catch (err) {
-      console.error('Failed to load employee directory', err);
+    } catch (err: any) {
+      setLoadError(err.message || 'Failed to load employee directory.');
     } finally {
       setLoading(false);
     }
@@ -149,26 +152,25 @@ export default function EmployeesPage() {
   });
 
   return (
-    <div className="p-8 space-y-6 max-w-7xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-5 max-w-7xl mx-auto bg-white">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <Users className="w-6 h-6 text-sky-600" />
-            <span>Employee Directory & Ward Assignments</span>
+          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+            <Users className="w-6 h-6 text-blue-700" />
+            <span>{t('employeesTitle')}</span>
           </h1>
-          <p className="text-xs text-slate-500">
-            Official municipal staff management with permanent ward allocation
-          </p>
+          <p className="text-xs text-slate-600">{t('employeesSubtitle')}</p>
         </div>
 
         {hasRole('SUPER_ADMIN', 'ADMIN') && (
           <button
+            type="button"
             onClick={() => setShowCreateModal(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-semibold shadow-sm transition"
+            className="flex items-center gap-2 px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-bold"
           >
             <UserPlus className="w-4 h-4" />
-            <span>Add Municipal Employee</span>
+            <span>{t('addEmployee')}</span>
           </button>
         )}
       </div>
@@ -217,9 +219,21 @@ export default function EmployeesPage() {
         </div>
       </div>
 
+      {loadError && (
+        <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl flex items-center justify-between text-xs text-rose-800">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <button onClick={fetchData} className="px-3 py-1 bg-rose-100 hover:bg-rose-200 rounded font-semibold">
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* Employee Table */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <table className="w-full text-left border-collapse text-xs">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+        <table className="w-full min-w-[720px] text-left border-collapse text-xs">
           <thead>
             <tr className="bg-slate-100/75 border-b border-slate-200 text-slate-700 font-bold uppercase tracking-wider text-[11px]">
               <th className="py-3 px-4">Employee</th>

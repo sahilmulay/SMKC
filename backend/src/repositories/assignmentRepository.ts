@@ -96,6 +96,33 @@ export class AssignmentRepository {
       return created!;
     });
   }
+
+  /**
+   * Retrieves all active ward IDs assigned to a specific supervisor.
+   */
+  async getSupervisorWardIds(supervisorUserId: string): Promise<string[]> {
+    const sql = `
+      SELECT ward_id FROM ward_supervisor_assignments
+      WHERE supervisor_user_id = $1 AND is_active = 1
+    `;
+    const rows = await this.connection.query<{ ward_id: string }>(sql, [supervisorUserId]);
+    return rows.map((r) => r.ward_id);
+  }
+
+  /**
+   * Validates whether a supervisor has administrative oversight for a given employee.
+   */
+  async isSupervisorAuthorizedForEmployee(supervisorUserId: string, employeeId: string): Promise<boolean> {
+    const sql = `
+      SELECT 1 FROM ward_supervisor_assignments wsa
+      JOIN employee_ward_assignments ewa ON wsa.ward_id = ewa.ward_id
+      WHERE wsa.supervisor_user_id = $1 AND ewa.employee_id = $2
+        AND wsa.is_active = 1 AND ewa.is_active = 1
+      LIMIT 1
+    `;
+    const row = await this.connection.queryOne(sql, [supervisorUserId, employeeId]);
+    return !!row;
+  }
 }
 
 export const assignmentRepository = new AssignmentRepository();

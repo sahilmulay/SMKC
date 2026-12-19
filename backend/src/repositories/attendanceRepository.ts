@@ -57,11 +57,13 @@ export class AttendanceRepository {
       JOIN wards w ON a.ward_id = w.id
       LEFT JOIN tracking_sessions ts ON a.id = ts.attendance_id
       WHERE a.employee_id = $1 AND a.attendance_date = $2
+      ORDER BY a.created_at DESC
+      LIMIT 1
     `;
     return await this.connection.queryOne<AttendanceRecord>(sql, [employeeId, dateStr]);
   }
 
-  async findById(attendanceId: string): Promise<AttendanceRecord | null> {
+  async findById(attendanceId: string, executor: IDatabaseConnection = this.connection): Promise<AttendanceRecord | null> {
     const sql = `
       SELECT 
         a.*,
@@ -82,7 +84,7 @@ export class AttendanceRepository {
       LEFT JOIN tracking_sessions ts ON a.id = ts.attendance_id
       WHERE a.id = $1
     `;
-    return await this.connection.queryOne<AttendanceRecord>(sql, [attendanceId]);
+    return await executor.queryOne<AttendanceRecord>(sql, [attendanceId]);
   }
 
   /**
@@ -100,6 +102,7 @@ export class AttendanceRepository {
     longitude: number;
     accuracy: number;
     checkInStatus: string;
+    boundaryDatasetId?: string | null;
     photo: {
       filePath: string;
       fileSizeBytes: number;
@@ -118,9 +121,9 @@ export class AttendanceRepository {
         `INSERT INTO attendance (
            id, employee_id, ward_id, attendance_date,
            check_in_time, check_in_lat, check_in_lng, check_in_accuracy,
-           check_in_status, total_duty_minutes, final_status, created_at, updated_at
+           check_in_status, boundary_dataset_id, total_duty_minutes, final_status, created_at, updated_at
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 0, 'PRESENT', $10, $10)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, 'PRESENT', $11, $11)`,
         [
           attendanceId,
           data.employeeId,
@@ -131,6 +134,7 @@ export class AttendanceRepository {
           data.longitude,
           data.accuracy,
           data.checkInStatus,
+          data.boundaryDatasetId || null,
           now,
         ]
       );
@@ -189,7 +193,7 @@ export class AttendanceRepository {
         ]
       );
 
-      return (await this.findById(attendanceId))!;
+      return (await this.findById(attendanceId, trx))!;
     });
   }
 
@@ -266,13 +270,25 @@ export class AttendanceRepository {
         [data.checkOutTime, now, data.attendanceId]
       );
 
-      return (await this.findById(data.attendanceId))!;
+      return (await this.findById(data.attendanceId, trx))!;
     });
+  }
+
+  async findPhotoOwnership(fileName: string): Promise<{ employee_id: string; ward_id: string } | null> {
+    const sql = `
+      SELECT a.employee_id, a.ward_id
+      FROM attendance_photos ap
+      JOIN attendance a ON ap.attendance_id = a.id
+      WHERE ap.file_path = $1
+      LIMIT 1
+    `;
+    return await this.connection.queryOne<{ employee_id: string; ward_id: string }>(sql, [fileName]);
   }
 
   async findHistory(filters: {
     employeeId?: string;
     wardId?: string;
+    wardIds?: string[];
     departmentId?: string;
     startDate?: string;
     endDate?: string;
@@ -309,6 +325,14 @@ export class AttendanceRepository {
     if (filters.wardId) {
       sql += ` AND a.ward_id = $${pIdx++}`;
       params.push(filters.wardId);
+    }
+    if (filters.wardIds) {
+      if (filters.wardIds.length === 0) {
+        return [];
+      }
+      const placeholders = filters.wardIds.map(() => `$${pIdx++}`).join(', ');
+      sql += ` AND a.ward_id IN (${placeholders})`;
+      params.push(...filters.wardIds);
     }
     if (filters.departmentId) {
       sql += ` AND e.department_id = $${pIdx++}`;

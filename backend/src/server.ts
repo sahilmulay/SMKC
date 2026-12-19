@@ -2,10 +2,13 @@ import { app } from './app';
 import { config } from './config';
 import { db } from './database/db';
 
-const server = app.listen(config.port, () => {
+const host = config.host;
+
+const server = app.listen(config.port, host, () => {
   console.log(`=======================================================`);
   console.log(` SMKC GeoPresence Backend Service Started`);
   console.log(` Environment : ${config.env}`);
+  console.log(` Host        : ${host}`);
   console.log(` Port        : ${config.port}`);
   console.log(` Database    : ${config.db.driver}`);
   console.log(` API Prefix  : ${config.apiPrefix}`);

@@ -1,7 +1,7 @@
 name: geopresence_mobile
 description: "SMKC GeoPresence - Geo-tagged Photo-based Attendance & Field Presence Mobile App"
 publish_to: "none"
-version: 1.0.0+1
+version: 1.0.0+17
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -48,4 +48,4 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/
+    - assets/audio/

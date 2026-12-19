@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const loginSchema = z.object({
   username: z.string().min(3, 'Username must be at least 3 characters'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
+  password: z.string().min(4, 'Password must be at least 4 characters'),
 });
 
 export const refreshSchema = z.object({
@@ -72,4 +72,20 @@ export const updateDepartmentSchema = z.object({
   name: z.string().min(3).max(100).optional(),
   description: z.string().max(255).optional(),
   isActive: z.number().int().min(0).max(1).optional(),
+});
+
+export const locationBatchSchema = z.object({
+  locations: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(100).optional(),
+        latitude: z.number().min(-90).max(90),
+        longitude: z.number().min(-180).max(180),
+        accuracy: z.number().min(0).max(50000),
+        timestamp: z.string().min(10),
+        isMock: z.boolean().optional(),
+      })
+    )
+    .min(1, 'At least one location point is required')
+    .max(200, 'Location batch cannot exceed 200 points per request'),
 });

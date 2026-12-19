@@ -1,24 +1,26 @@
 import 'dart:async';
-import 'dart:ui';
-import 'package:flutter/material.dart';
-import 'package:flutter_background_service/flutter_background_service.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:geolocator/geolocator.dart';
-import '../storage/offline_queue_db.dart';
-import '../storage/secure_storage_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../config/app_config.dart';
 import '../network/api_client.dart';
+import '../storage/offline_queue_db.dart';
 
 class BackgroundTrackingService {
   static const String notificationChannelId = 'smkc_tracking_channel';
   static const int notificationId = 888;
+  static const String prefTrackingActive = 'smkc_tracking_active';
+  static const String prefTrackingWard = 'smkc_tracking_ward';
+  static const String prefLastSyncTime = 'smkc_last_sync_time';
+  static const String prefLastSyncStatus = 'smkc_last_sync_status';
+  static const String prefLastCaptureStatus = 'smkc_last_capture_status';
+  static const MethodChannel _nativeChannel = MethodChannel('in.gov.smkc.geopresence/native');
 
   static Future<void> initializeService() async {
-    final service = FlutterBackgroundService();
-
     const AndroidNotificationChannel channel = AndroidNotificationChannel(
       notificationChannelId,
-      'SMKC Field Presence Foreground Tracking',
-      description: 'Continuous 5-minute GPS tracking during active municipal shift',
+      'SMKC Field Presence Tracking',
+      description: 'Continuous & 5-minute GPS location updates during active municipal shift',
       importance: Importance.low,
     );
 
@@ -28,96 +30,174 @@ class BackgroundTrackingService {
     await flutterLocalNotificationsPlugin
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
         ?.createNotificationChannel(channel);
-
-    await service.configure(
-      androidConfiguration: AndroidConfiguration(
-        onStart: onStart,
-        autoStart: false,
-        isForegroundMode: true,
-        notificationChannelId: notificationChannelId,
-        initialNotificationTitle: 'SMKC GeoPresence Active',
-        initialNotificationContent: 'Municipal field duty tracking in progress...',
-        foregroundServiceNotificationId: notificationId,
-      ),
-      iosConfiguration: IosConfiguration(autoStart: false),
-    );
   }
 
   static Future<void> startTracking(String wardName) async {
-    final service = FlutterBackgroundService();
-    if (!await service.isRunning()) {
-      await service.startService();
-    }
-    service.invoke('updateNotification', {'wardName': wardName});
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(prefTrackingActive, true);
+    await prefs.setString(prefTrackingWard, wardName);
+
+    try {
+      await _nativeChannel.invokeMethod('startTrackingService', {'wardName': wardName});
+    } catch (_) {}
   }
 
+  /// Complete checkout/logout teardown:
+  /// 1. Mark prefTrackingActive = false immediately.
+  /// 2. Stop native SmkcTrackingService (removes LocationListener, releases wake lock, removes notification #888).
+  /// 3. Cancel notification 888 directly via plugin as extra guarantee.
   static Future<void> stopTracking() async {
-    final service = FlutterBackgroundService();
-    if (await service.isRunning()) {
-      service.invoke('stopService');
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(prefTrackingActive, false);
+      await prefs.remove(prefTrackingWard);
+      await prefs.remove(prefLastCaptureStatus);
+    } catch (_) {}
+
+    try {
+      await _nativeChannel.invokeMethod('stopTrackingServiceNow');
+    } catch (_) {}
+
+    try {
+      final flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
+      await flutterLocalNotificationsPlugin.cancel(notificationId);
+    } catch (_) {}
+  }
+
+  static Future<void> clearNativeQueue() async {
+    try {
+      await _nativeChannel.invokeMethod('clearCapturedPoints');
+    } catch (_) {}
+  }
+
+  /// Atomically moves GPS breadcrumbs captured by native SmkcTrackingService into durable SQLite OfflineQueueDb.
+  static Future<int> drainNativeCapturedPoints({OfflineQueueDb? offlineDb}) async {
+    final db = offlineDb ?? OfflineQueueDb();
+    try {
+      final rawList = await _nativeChannel.invokeMethod<List<dynamic>>('peekCapturedPoints');
+      if (rawList == null || rawList.isEmpty) return 0;
+
+      final ackIds = <String>[];
+      for (final item in rawList) {
+        if (item is! Map) continue;
+        final id = item['id']?.toString() ?? '';
+        final lat = (item['latitude'] as num?)?.toDouble();
+        final lng = (item['longitude'] as num?)?.toDouble();
+        final acc = (item['accuracy'] as num?)?.toDouble() ?? 25.0;
+        final ts = item['timestamp']?.toString() ?? '';
+        final isMock = item['isMock'] == true;
+        if (id.isEmpty || lat == null || lng == null || ts.isEmpty) continue;
+
+        await db.enqueueLocation(
+          id: id,
+          latitude: lat,
+          longitude: lng,
+          accuracy: acc,
+          timestamp: ts,
+          isMock: isMock,
+        );
+        ackIds.add(id);
+      }
+
+      if (ackIds.isNotEmpty) {
+        await _nativeChannel.invokeMethod('ackCapturedPoints', {'ids': ackIds});
+      }
+      return ackIds.length;
+    } catch (_) {
+      return 0;
     }
   }
 
-  @pragma('vm:entry-point')
-  static void onStart(ServiceInstance service) async {
-    DartPluginRegistrant.ensureInitialized();
-
-    final offlineDb = OfflineQueueDb();
-    final apiClient = ApiClient();
-    final storage = SecureStorageService();
-
-    service.on('stopService').listen((event) {
-      service.stopSelf();
-    });
-
-    service.on('updateNotification').listen((event) {
-      final ward = event?['wardName'] ?? 'Assigned Ward';
-      if (service is AndroidServiceInstance) {
-        service.setForegroundNotificationInfo(
-          title: 'SMKC GeoPresence: Field Duty Active',
-          content: 'Continuous monitoring active for $ward. Updates every 5 minutes.',
-        );
+  static Future<({String? captureStatus, String? lastCaptureAt, int nativePendingCount, bool isActive})>
+      getNativeDiagnostics() async {
+    try {
+      final map = await _nativeChannel.invokeMethod<Map<dynamic, dynamic>>('getTrackingDiagnostics');
+      if (map == null) {
+        return (captureStatus: null, lastCaptureAt: null, nativePendingCount: 0, isActive: false);
       }
-    });
+      return (
+        captureStatus: map['lastCaptureStatus']?.toString(),
+        lastCaptureAt: map['lastCaptureAt']?.toString(),
+        nativePendingCount: (map['nativePendingCount'] as num?)?.toInt() ?? 0,
+        isActive: map['isActive'] == true,
+      );
+    } catch (_) {
+      return (captureStatus: null, lastCaptureAt: null, nativePendingCount: 0, isActive: false);
+    }
+  }
 
-    // Five-minute periodic location polling timer
-    Timer.periodic(const Duration(minutes: 5), (timer) async {
-      try {
-        final position = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.high,
-          timeLimit: const Duration(seconds: 20),
-        );
+  /// Synchronizes pending offline points cleanly with idempotent IDs and retry recording.
+  static Future<({bool success, int syncedCount, int pendingCount, String statusMessage})> syncPendingQueueNow({
+    OfflineQueueDb? offlineDb,
+    ApiClient? apiClient,
+  }) async {
+    final db = offlineDb ?? OfflineQueueDb();
+    final client = apiClient ?? ApiClient();
+    await AppConfig.loadSavedBaseUrl();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
 
-        final nowIso = DateTime.now().toUtc().toIso8601String();
+    // Always pull native-captured GPS points into SQLite before uploading
+    await drainNativeCapturedPoints(offlineDb: db);
 
-        // 1. Always enqueue locally first (guaranteeing zero data loss)
-        await offlineDb.enqueueLocation(
-          latitude: position.latitude,
-          longitude: position.longitude,
-          accuracy: position.accuracy,
-          timestamp: nowIso,
-          isMock: position.isMocked,
-        );
+    // Refuse upload if shift has already ended
+    final isDutyActive = prefs.getBool(prefTrackingActive) ?? false;
+    final pending = await db.getPendingLocations(limit: AppConfig.offlineQueueMaxBatchSize);
+    if (pending.isEmpty) {
+      return (
+        success: true,
+        syncedCount: 0,
+        pendingCount: 0,
+        statusMessage: 'SYNCED',
+      );
+    }
 
-        // 2. Attempt opportunistic batch sync with backend
-        final pending = await offlineDb.getPendingLocations(limit: 50);
-        if (pending.isNotEmpty) {
-          final payload = pending.map((p) => {
-            'latitude': p.latitude,
-            'longitude': p.longitude,
-            'accuracy': p.accuracy,
-            'timestamp': p.timestamp,
-            'isMock': p.isMock,
-          }).toList();
+    if (!isDutyActive) {
+      return (
+        success: false,
+        syncedCount: 0,
+        pendingCount: pending.length,
+        statusMessage: 'SHIFT_STOPPED',
+      );
+    }
 
-          await apiClient.syncLocationBatch(payload);
+    try {
+      final payload = pending
+          .map((p) => {
+                'id': p.id,
+                'latitude': p.latitude,
+                'longitude': p.longitude,
+                'accuracy': p.accuracy,
+                'timestamp': p.timestamp,
+                'isMock': p.isMock,
+              })
+          .toList();
 
-          // On successful ingestion, delete synchronized points
-          await offlineDb.removeLocations(pending.map((p) => p.id).toList());
-        }
-      } catch (err) {
-        // Network failure or timeout: point remains safely stored in offline SQLite queue
-      }
-    });
+      await client.syncLocationBatch(payload);
+      await db.removeLocations(pending.map((p) => p.id).toList());
+      final remaining = await db.getPendingCount();
+
+      final nowStr = DateTime.now().toIso8601String();
+      await prefs.setString(prefLastSyncTime, nowStr);
+      await prefs.setString(prefLastSyncStatus, 'SYNCED');
+
+      return (
+        success: true,
+        syncedCount: pending.length,
+        pendingCount: remaining,
+        statusMessage: 'SYNCED',
+      );
+    } catch (err) {
+      final errMsg = ApiClient.formatError(err);
+      await db.incrementRetryCount(pending.map((p) => p.id).toList(), errMsg);
+      await prefs.setString(prefLastSyncStatus, 'RETRY_PENDING: $errMsg');
+      final remaining = await db.getPendingCount();
+      return (
+        success: false,
+        syncedCount: 0,
+        pendingCount: remaining,
+        statusMessage: errMsg,
+      );
+    }
   }
 }

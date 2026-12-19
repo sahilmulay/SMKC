@@ -11,7 +11,121 @@ export interface LatLng {
   lng: number;
 }
 
-export type GeofenceStatus = 'INSIDE_WARD' | 'OUTSIDE_WARD' | 'UNCERTAIN';
+export type GeofenceStatus =
+  | 'INSIDE_WARD'
+  | 'OUTSIDE_WARD'
+  | 'UNCERTAIN'
+  | 'BOUNDARY_PENDING_VERIFICATION';
+
+/**
+ * Converts a GeoJSON [longitude, latitude] coordinate pair to a domain LatLng { lat, lng }.
+ * Explicitly guards against and rejects coordinate reversal (e.g. passing [lat, lon]).
+ */
+export function geojsonCoordToLatLng(coord: [number, number] | number[]): LatLng {
+  if (!Array.isArray(coord) || coord.length < 2) {
+    throw new Error(`Invalid GeoJSON coordinate array: ${JSON.stringify(coord)}`);
+  }
+  const lon = Number(coord[0]);
+  const lat = Number(coord[1]);
+
+  if (!Number.isFinite(lon) || !Number.isFinite(lat)) {
+    throw new Error(`Non-finite coordinates encountered: [${coord[0]}, ${coord[1]}]`);
+  }
+
+  // Global WGS84 range validation
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+    throw new Error(
+      `Coordinate out of WGS84 range: [lon=${lon}, lat=${lat}]. Inverted coordinates suspected.`
+    );
+  }
+
+  // SMKC regional sanity check:
+  // Sangli Miraj Kupwad lies within Longitude ~74.0 - ~75.2 E and Latitude ~16.4 - ~17.4 N.
+  // If coord[0] is in [16, 18] and coord[1] is in [74, 76], coordinates are unquestionably reversed!
+  if (lon >= 15.0 && lon <= 18.0 && lat >= 73.0 && lat <= 76.0) {
+    throw new Error(
+      `FATAL COORDINATE REVERSAL DETECTED: [${lon}, ${lat}] appears to be [latitude, longitude]. ` +
+      `GeoJSON standard mandates [longitude, latitude]. Application boundary strictly rejects reversed coordinates.`
+    );
+  }
+
+  return { lat, lng: lon };
+}
+
+/**
+ * Converts a GeoJSON polygon ring (array of [lon, lat]) to LatLng array.
+ * Validates closure and minimum vertex count.
+ */
+export function geojsonRingToLatLngs(ring: [number, number][] | number[][]): LatLng[] {
+  if (!Array.isArray(ring) || ring.length < 4) {
+    throw new Error(
+      `Polygon ring must contain at least 4 coordinates (3 unique vertices + closure). Received ${ring?.length || 0}.`
+    );
+  }
+
+  // Validate ring closure: first coordinate must equal last coordinate
+  const first = ring[0];
+  const last = ring[ring.length - 1];
+  const EPSILON = 1e-7;
+  if (Math.abs(first[0] - last[0]) > EPSILON || Math.abs(first[1] - last[1]) > EPSILON) {
+    throw new Error(
+      `Polygon ring is not closed: first vertex [${first[0]}, ${first[1]}] != last vertex [${last[0]}, ${last[1]}].`
+    );
+  }
+
+  return ring.map((c) => geojsonCoordToLatLng(c));
+}
+
+/**
+ * Checks if two line segments (p1-p2 and p3-p4) intersect.
+ */
+function ccw(p1: LatLng, p2: LatLng, p3: LatLng): number {
+  return (p3.lat - p1.lat) * (p2.lng - p1.lng) - (p2.lat - p1.lat) * (p3.lng - p1.lng);
+}
+
+export function doSegmentsIntersect(
+  p1: LatLng,
+  p2: LatLng,
+  p3: LatLng,
+  p4: LatLng
+): boolean {
+  // If sharing an endpoint, they do not self-intersect
+  if (
+    (p1.lat === p3.lat && p1.lng === p3.lng) ||
+    (p1.lat === p4.lat && p1.lng === p4.lng) ||
+    (p2.lat === p3.lat && p2.lng === p3.lng) ||
+    (p2.lat === p4.lat && p2.lng === p4.lng)
+  ) {
+    return false;
+  }
+
+  const d1 = ccw(p3, p4, p1);
+  const d2 = ccw(p3, p4, p2);
+  const d3 = ccw(p1, p2, p3);
+  const d4 = ccw(p1, p2, p4);
+
+  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+}
+
+/**
+ * Tests whether a polygon ring contains self-intersecting non-adjacent edges.
+ */
+export function hasSelfIntersections(ring: LatLng[]): boolean {
+  const n = ring.length - 1; // ignore duplicate closing vertex
+  for (let i = 0; i < n; i++) {
+    const p1 = ring[i];
+    const p2 = ring[i + 1];
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue; // adjacent at loop closure
+      const p3 = ring[j];
+      const p4 = ring[j + 1];
+      if (doSegmentsIntersect(p1, p2, p3, p4)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 /**
  * Standard Haversine distance formula between two GPS coordinates in meters.

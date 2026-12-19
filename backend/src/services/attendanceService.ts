@@ -1,10 +1,11 @@
 import { attendanceRepository, AttendanceRecord } from '../repositories/attendanceRepository';
 import { assignmentRepository } from '../repositories/assignmentRepository';
 import { wardRepository } from '../repositories/wardRepository';
+import { wardService } from './wardService';
 import { employeeRepository } from '../repositories/employeeRepository';
 import { photoStorageService } from './photoStorageService';
 import { auditRepository } from '../repositories/auditRepository';
-import { evaluateGeofenceStatus } from '../utils/geo';
+import { evaluateGeofenceStatus, GeofenceStatus } from '../utils/geo';
 import { config } from '../config';
 import { AppError } from '../utils/errors';
 
@@ -44,24 +45,33 @@ export class AttendanceService {
 
     const todayDateStr = new Date().toISOString().split('T')[0];
 
-    // Idempotency check: verify if already checked in today
+    // Idempotency check: if currently checked in (active shift), return it.
+    // In non-production testing mode, allow starting a new shift after check-out.
     const existingToday = await attendanceRepository.findTodayAttendance(params.employeeId, todayDateStr);
-    if (existingToday) {
-      if (existingToday.check_in_time) {
-        // Already checked in today
+    if (existingToday && existingToday.check_in_time) {
+      if (!existingToday.check_out_time || config.isProduction) {
         return existingToday;
       }
     }
 
-    // Evaluate ward geofence
-    const wardPolygon = await wardRepository.getBoundaryCoordinates(assignment.ward_id);
-    const geofenceResult = evaluateGeofenceStatus(
-      { lat: params.latitude, lng: params.longitude },
-      wardPolygon,
-      params.accuracy,
-      config.tracking.geofenceToleranceMeters,
-      config.tracking.minAccuracyMeters * 2
-    );
+    // Evaluate ward geofence with boundary versioning check
+    const boundaryEval = await wardService.getWardBoundaryForEvaluation(assignment.ward_id);
+
+    let checkInStatus: GeofenceStatus;
+
+    if (!boundaryEval.isEnforceable || !boundaryEval.dataset || boundaryEval.dataset.status !== 'ACTIVE') {
+      // DRAFT_POSITION_UNVERIFIED or pending verification: cannot determine attendance or penalty
+      checkInStatus = 'BOUNDARY_PENDING_VERIFICATION';
+    } else {
+      const geofenceResult = evaluateGeofenceStatus(
+        { lat: params.latitude, lng: params.longitude },
+        boundaryEval.points,
+        params.accuracy,
+        config.tracking.geofenceToleranceMeters,
+        config.tracking.minAccuracyMeters * 2
+      );
+      checkInStatus = geofenceResult.status;
+    }
 
     // Save selfie photograph
     const photo = await photoStorageService.savePhoto(params.photoBuffer, params.photoMimeType);
@@ -76,7 +86,8 @@ export class AttendanceService {
       latitude: params.latitude,
       longitude: params.longitude,
       accuracy: params.accuracy,
-      checkInStatus: geofenceResult.status,
+      checkInStatus,
+      boundaryDatasetId: boundaryEval.dataset?.id || null,
       photo,
     });
 
@@ -88,7 +99,7 @@ export class AttendanceService {
       newValues: {
         wardNumber: assignment.ward_number,
         wardName: assignment.ward_name,
-        checkInStatus: geofenceResult.status,
+        checkInStatus: checkInStatus,
         coordinates: `${params.latitude}, ${params.longitude}`,
         accuracy: params.accuracy,
       },
@@ -133,16 +144,19 @@ export class AttendanceService {
     }
 
     const assignment = await assignmentRepository.getActiveAssignment(params.employeeId);
-    const wardPolygon = assignment
-      ? await wardRepository.getBoundaryCoordinates(assignment.ward_id)
-      : [];
-
-    const geofenceResult = evaluateGeofenceStatus(
-      { lat: params.latitude, lng: params.longitude },
-      wardPolygon,
-      params.accuracy,
-      config.tracking.geofenceToleranceMeters
-    );
+    let checkOutStatus: GeofenceStatus = 'BOUNDARY_PENDING_VERIFICATION';
+    if (assignment) {
+      const boundaryEval = await wardService.getWardBoundaryForEvaluation(assignment.ward_id);
+      if (boundaryEval.isEnforceable && boundaryEval.dataset?.status === 'ACTIVE') {
+        const geofenceResult = evaluateGeofenceStatus(
+          { lat: params.latitude, lng: params.longitude },
+          boundaryEval.points,
+          params.accuracy,
+          config.tracking.geofenceToleranceMeters
+        );
+        checkOutStatus = geofenceResult.status;
+      }
+    }
 
     const checkOutTimestamp = params.deviceTimestamp || new Date().toISOString();
     const checkInMs = new Date(attendance.check_in_time).getTime();
@@ -157,7 +171,7 @@ export class AttendanceService {
       latitude: params.latitude,
       longitude: params.longitude,
       accuracy: params.accuracy,
-      checkOutStatus: geofenceResult.status,
+      checkOutStatus,
       totalDutyMinutes,
       photo,
     });
@@ -169,7 +183,7 @@ export class AttendanceService {
       entityId: attendance.id,
       newValues: {
         totalDutyMinutes,
-        checkOutStatus: geofenceResult.status,
+        checkOutStatus: checkOutStatus,
         coordinates: `${params.latitude}, ${params.longitude}`,
       },
       ipAddress: params.ipAddress,
@@ -200,6 +214,7 @@ export class AttendanceService {
   async getHistory(filters: {
     employeeId?: string;
     wardId?: string;
+    wardIds?: string[];
     departmentId?: string;
     startDate?: string;
     endDate?: string;

@@ -35,6 +35,7 @@ yarn-error.log*
 uploads/
 temp/
 exports/
+.local-run/
 
 # Flutter & Dart
 .dart_tool/

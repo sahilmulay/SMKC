@@ -13,35 +13,67 @@ Designed for PostgreSQL (Development) with strict Oracle Database 12c Migration 
 
 ---
 
-### Entity Relationship & Tables (17 Tables)
+### Entity Relationship & Tables (Versioned Boundary Architecture)
 
-#### 1. `departments`
+#### 1. `boundary_datasets` (Boundary Dataset Versioning & Accuracy Tracking)
 - `id`: VARCHAR(36) PRIMARY KEY
-- `code`: VARCHAR(20) NOT NULL UNIQUE (e.g. 'SWM', 'WATER', 'HEALTH')
+- `name`: VARCHAR(100) NOT NULL (e.g. 'SMKC 20 Wards Approximate Layer')
+- `source_filename`: VARCHAR(255) NOT NULL (e.g. 'smkc_wards_approx.geojson')
+- `source_checksum`: VARCHAR(64) NOT NULL (SHA-256)
+- `crs`: VARCHAR(50) NOT NULL (e.g. 'EPSG:4326')
+- `status`: VARCHAR(40) NOT NULL CHECK (status IN ('DRAFT_POSITION_UNVERIFIED', 'VERIFIED', 'ACTIVE', 'RETIRED'))
+- `positional_accuracy_meters`: NUMERIC(10, 2) (e.g. 1000.0)
+- `approved_by`: VARCHAR(36) REFERENCES users(id)
+- `approved_at`: TIMESTAMP
+- `metadata_json`: TEXT (Topology QA report, bounds, demographic totals)
+- `created_at`: TIMESTAMP NOT NULL
+
+#### 2. `departments`
+- `id`: VARCHAR(36) PRIMARY KEY
+- `code`: VARCHAR(20) NOT NULL UNIQUE (e.g. 'SWM', 'WSS', 'HEALTH', 'PWD', 'TOWN_PLANNING')
 - `name`: VARCHAR(100) NOT NULL
 - `description`: VARCHAR(255)
 - `is_active`: SMALLINT NOT NULL DEFAULT 1
 - `created_at`: TIMESTAMP NOT NULL
 - `updated_at`: TIMESTAMP NOT NULL
 
-#### 2. `wards`
+#### 3. `wards` (Stable Municipal Ward Registry)
 - `id`: VARCHAR(36) PRIMARY KEY
-- `ward_number`: INTEGER NOT NULL UNIQUE (e.g. 1, 2, 3... 20)
-- `name`: VARCHAR(100) NOT NULL (e.g. 'Sangli Gaonthan', 'Kupwad MIDC')
+- `ward_number`: INTEGER NOT NULL UNIQUE (1 to 20)
+- `name`: VARCHAR(100) NOT NULL (e.g. 'Ward 14 - Gaonbhag', 'Ward 19 - Government Colony')
+- `locality`: VARCHAR(255) (Treat empty as NULL)
 - `description`: VARCHAR(255)
-- `area_sq_km`: NUMERIC(8, 3)
+- `area_sq_km`: NUMERIC(8, 3) (Matches official Corporation area total: 118.179 km²)
+- `population`: INTEGER (Total across 20 wards: 502,793)
+- `sc_pop`: INTEGER (Total across 20 wards: 73,032)
+- `st_pop`: INTEGER (Total across 20 wards: 3,496)
 - `is_active`: SMALLINT NOT NULL DEFAULT 1
 - `created_at`: TIMESTAMP NOT NULL
 - `updated_at`: TIMESTAMP NOT NULL
 
-#### 3. `ward_boundary_points`
+#### 4. `ward_boundaries` (Versioned GeoJSON Polygons per Boundary Dataset)
 - `id`: VARCHAR(36) PRIMARY KEY
 - `ward_id`: VARCHAR(36) NOT NULL REFERENCES wards(id) ON DELETE CASCADE
-- `sequence_order`: INTEGER NOT NULL
-- `latitude`: NUMERIC(10, 7) NOT NULL
-- `longitude`: NUMERIC(10, 7) NOT NULL
+- `boundary_dataset_id`: VARCHAR(36) NOT NULL REFERENCES boundary_datasets(id) ON DELETE CASCADE
+- `geojson_geometry`: TEXT NOT NULL (GeoJSON Polygon/MultiPolygon JSON string)
+- `area_km2`: NUMERIC(8, 3)
+- `population`: INTEGER
+- `sc_pop`: INTEGER
+- `st_pop`: INTEGER
+- `locality`: VARCHAR(255)
 - `created_at`: TIMESTAMP NOT NULL
-- CONSTRAINT `uq_ward_seq`: UNIQUE (ward_id, sequence_order)
+- CONSTRAINT `uq_ward_dataset`: UNIQUE (ward_id, boundary_dataset_id)
+
+#### 5. `ward_boundary_points` (Ordered Ring Vertices for In-Memory PIP Calculations)
+- `id`: VARCHAR(36) PRIMARY KEY
+- `boundary_dataset_id`: VARCHAR(36) NOT NULL REFERENCES boundary_datasets(id) ON DELETE CASCADE
+- `ward_id`: VARCHAR(36) NOT NULL REFERENCES wards(id) ON DELETE CASCADE
+- `ring_index`: INTEGER NOT NULL DEFAULT 0 (0 for outer boundary, 1..n for interior holes)
+- `sequence_no`: INTEGER NOT NULL (Preserves source vertex order)
+- `longitude`: NUMERIC(10, 7) NOT NULL (WGS84 EPSG:4326)
+- `latitude`: NUMERIC(10, 7) NOT NULL (WGS84 EPSG:4326)
+- `created_at`: TIMESTAMP NOT NULL
+- CONSTRAINT `uq_wbp_ds_ward_ring_seq`: UNIQUE (boundary_dataset_id, ward_id, ring_index, sequence_no)
 
 #### 4. `users`
 - `id`: VARCHAR(36) PRIMARY KEY

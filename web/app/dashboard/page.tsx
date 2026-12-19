@@ -2,8 +2,9 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { api } from '@/lib/api';
-import { useAuth } from '@/lib/authContext';
+import { api, getGeofenceBadgeProps } from '@/lib/api';
+import { useLanguage } from '@/lib/i18n';
+import { VoiceGuidanceCard } from '@/components/VoiceGuidanceCard';
 import {
   Users,
   UserCheck,
@@ -14,11 +15,15 @@ import {
   ArrowRight,
   RefreshCw,
   MapPin,
+  AlertTriangle,
+  AlertCircle,
 } from 'lucide-react';
 
 export default function DashboardOverviewPage() {
-  const { user } = useAuth();
+  const { t } = useLanguage();
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [boundaryStatus, setBoundaryStatus] = useState<string>('DRAFT_POSITION_UNVERIFIED');
   const [stats, setStats] = useState({
     totalEmployees: 0,
     presentToday: 0,
@@ -33,11 +38,17 @@ export default function DashboardOverviewPage() {
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [employees, live, events] = await Promise.all([
+      setError(null);
+      const [employees, live, events, geojsonRes] = await Promise.all([
         api.employees.list(),
         api.tracking.getLive(),
         api.geofence.getEvents(),
+        api.wards.getGeoJson().catch(() => null),
       ]);
+
+      if (geojsonRes?.status) {
+        setBoundaryStatus(geojsonRes.status);
+      }
 
       const trackingList = live || [];
       const insideCount = trackingList.filter((p: any) => p.geofence_status === 'INSIDE_WARD').length;
@@ -54,8 +65,8 @@ export default function DashboardOverviewPage() {
 
       setLiveStaff(trackingList.slice(0, 5));
       setRecentEvents((events || []).slice(0, 5));
-    } catch (err) {
-      console.error('Failed to load dashboard statistics', err);
+    } catch (err: any) {
+      setError(err.message || t('errNETWORK'));
     } finally {
       setLoading(false);
     }
@@ -63,78 +74,84 @@ export default function DashboardOverviewPage() {
 
   useEffect(() => {
     fetchData();
-    // Auto-refresh stats every 30 seconds
     const interval = setInterval(fetchData, 30000);
     return () => clearInterval(interval);
   }, []);
 
   const statCards = [
-    {
-      title: 'Total Field Staff',
-      value: stats.totalEmployees,
-      icon: Users,
-      color: 'bg-blue-50 text-blue-700 border-blue-200',
-    },
-    {
-      title: 'Present Today',
-      value: stats.presentToday,
-      icon: UserCheck,
-      color: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    },
-    {
-      title: 'Actively Tracking',
-      value: stats.currentlyTracking,
-      icon: Radio,
-      color: 'bg-sky-50 text-sky-700 border-sky-200',
-    },
-    {
-      title: 'Inside Assigned Ward',
-      value: stats.insideWards,
-      icon: ShieldCheck,
-      color: 'bg-teal-50 text-teal-700 border-teal-200',
-    },
-    {
-      title: 'Outside Assigned Ward',
-      value: stats.outsideWards,
-      icon: ShieldAlert,
-      color: 'bg-rose-50 text-rose-700 border-rose-200',
-    },
-    {
-      title: 'Total Geofence Events',
-      value: stats.totalViolations,
-      icon: Clock,
-      color: 'bg-amber-50 text-amber-700 border-amber-200',
-    },
+    { title: t('totalStaff'), value: stats.totalEmployees, icon: Users },
+    { title: t('presentToday'), value: stats.presentToday, icon: UserCheck },
+    { title: t('activelyTracking'), value: stats.currentlyTracking, icon: Radio },
+    { title: t('insideWard'), value: stats.insideWards, icon: ShieldCheck },
+    { title: t('outsideWard'), value: stats.outsideWards, icon: ShieldAlert },
+    { title: t('totalEvents'), value: stats.totalViolations, icon: Clock },
   ];
 
+  const badgeLabel = (status?: string) => {
+    if (status === 'INSIDE_WARD') return { label: t('insideWard'), cls: 'bg-green-100 text-green-900 border-green-300' };
+    if (status === 'OUTSIDE_WARD') return { label: t('outsideWard'), cls: 'bg-red-100 text-red-900 border-red-300' };
+    if (status === 'UNCERTAIN') return { label: t('uncertainGps'), cls: 'bg-amber-100 text-amber-900 border-amber-300' };
+    return { label: t('pendingDraft'), cls: 'bg-amber-100 text-amber-900 border-amber-300' };
+  };
+
   return (
-    <div className="p-8 space-y-8 max-w-7xl mx-auto">
-      {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-5 max-w-7xl mx-auto bg-white">
+      {/* Compact Draft Safety Banner */}
+      {boundaryStatus === 'DRAFT_POSITION_UNVERIFIED' && (
+        <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-lg flex items-start gap-3 text-amber-950 text-xs">
+          <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-bold">{t('draftBannerTitle')}</p>
+            <p className="text-amber-900 mt-0.5">{t('draftBannerBody')}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Voice Guidance */}
+      <VoiceGuidanceCard contextKey="web_dashboard" />
+
+      {/* Top Header */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">SMKC Municipal Presence Dashboard</h1>
-          <p className="text-sm text-slate-500">
-            Real-time GPS attendance and polygonal ward geofence monitoring
-          </p>
+          <h1 className="text-2xl font-bold text-slate-900">{t('dashboardTitle')}</h1>
+          <p className="text-sm text-slate-600">{t('dashboardSubtitle')}</p>
         </div>
         <div className="flex items-center gap-3">
           <button
+            type="button"
             onClick={fetchData}
             disabled={loading}
-            className="flex items-center gap-2 px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 transition"
+            className="flex items-center gap-2 px-3.5 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 hover:bg-slate-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
+            <span>{t('refresh')}</span>
           </button>
           <Link
             href="/tracking"
-            className="flex items-center gap-2 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-semibold shadow-sm transition"
+            className="flex items-center gap-2 px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-bold"
           >
             <MapPin className="w-3.5 h-3.5" />
-            <span>Open Live GIS Map</span>
+            <span>{t('openLiveMap')}</span>
           </Link>
         </div>
       </div>
+
+      {/* Error State Banner */}
+      {error && (
+        <div className="p-4 bg-red-50 border border-red-300 rounded-lg flex items-center justify-between gap-3 text-red-900 text-xs font-medium">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={fetchData}
+            className="px-3 py-1.5 bg-white border border-red-300 hover:bg-red-100 rounded font-bold"
+          >
+            {t('retry')}
+          </button>
+        </div>
+      )}
 
       {/* Metric Cards Grid */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
@@ -143,11 +160,11 @@ export default function DashboardOverviewPage() {
           return (
             <div
               key={i}
-              className={`p-4 rounded-xl border ${card.color} bg-white shadow-sm flex flex-col justify-between`}
+              className="p-4 rounded-lg border border-slate-300 bg-white flex flex-col justify-between"
             >
               <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-semibold text-slate-600 truncate">{card.title}</span>
-                <Icon className="w-4 h-4 opacity-80" />
+                <span className="text-xs font-bold text-slate-700 truncate">{card.title}</span>
+                <Icon className="w-4 h-4 text-blue-700 shrink-0" />
               </div>
               <div className="text-2xl font-extrabold text-slate-900">
                 {loading ? '...' : card.value}
@@ -157,90 +174,93 @@ export default function DashboardOverviewPage() {
         })}
       </div>
 
-      {/* Two Column Layout: Active Personnel & Recent Breaches */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {/* Active Staff Presence */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold text-slate-900">Active Field Personnel</h2>
-            <Link href="/tracking" className="text-xs font-semibold text-sky-600 hover:text-sky-700 flex items-center gap-1">
-              <span>View All on Map</span>
+      {/* Two Column Layout: Active Personnel & Recent Events */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white rounded-lg border border-slate-300 p-5 space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+            <h2 className="text-base font-bold text-slate-900">{t('activePersonnel')}</h2>
+            <Link href="/tracking" className="text-xs font-bold text-blue-700 hover:underline flex items-center gap-1">
+              <span>{t('viewAllMap')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
-          <div className="divide-y divide-slate-100">
-            {liveStaff.length === 0 ? (
-              <p className="text-xs text-slate-400 py-4 text-center">No active field personnel currently tracking.</p>
+          <div className="divide-y divide-slate-200">
+            {loading ? (
+              <p className="text-xs text-slate-600 py-6 text-center">{t('loading')}</p>
+            ) : liveStaff.length === 0 ? (
+              <p className="text-xs text-slate-600 py-6 text-center">{t('noActiveStaff')}</p>
             ) : (
-              liveStaff.map((staff) => (
-                <div key={staff.employee_id} className="py-3 flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-semibold text-slate-800">{staff.employee_name}</p>
-                    <p className="text-xs text-slate-500">
-                      {staff.employee_code} • {staff.department_name} • Ward {staff.ward_number}
-                    </p>
+              liveStaff.map((staff) => {
+                const badge = badgeLabel(staff.geofence_status);
+                const fallbackProps = getGeofenceBadgeProps(staff.geofence_status);
+                return (
+                  <div key={staff.employee_id} className="py-3 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-slate-900 truncate">{staff.employee_name}</p>
+                      <p className="text-xs text-slate-600 truncate">
+                        {staff.employee_code} • {staff.department_name} • Ward {staff.ward_number}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span
+                        title={fallbackProps.label}
+                        className={`inline-block px-2.5 py-0.5 rounded border text-[11px] font-bold ${badge.cls}`}
+                      >
+                        {badge.label}
+                      </span>
+                      <p className="text-[11px] text-slate-600 mt-0.5">
+                        {t('updatedAt')}: {staff.last_updated ? new Date(staff.last_updated).toLocaleTimeString() : '-'}
+                      </p>
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <span
-                      className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                        staff.geofence_status === 'INSIDE_WARD'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-rose-100 text-rose-800'
-                      }`}
-                    >
-                      {staff.geofence_status === 'INSIDE_WARD' ? 'Inside Ward' : 'Outside Ward'}
-                    </span>
-                    <p className="text-[10px] text-slate-400 mt-0.5">
-                      Updated: {new Date(staff.last_updated).toLocaleTimeString()}
-                    </p>
-                  </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
 
-        {/* Geofence Breach Events */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold text-slate-900">Recent Geofence Violations</h2>
-            <Link href="/geofence-events" className="text-xs font-semibold text-sky-600 hover:text-sky-700 flex items-center gap-1">
-              <span>Review Events</span>
+        <div className="bg-white rounded-lg border border-slate-300 p-5 space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+            <h2 className="text-base font-bold text-slate-900">{t('recentEvents')}</h2>
+            <Link href="/geofence-events" className="text-xs font-bold text-blue-700 hover:underline flex items-center gap-1">
+              <span>{t('reviewEvents')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
-          <div className="divide-y divide-slate-100">
-            {recentEvents.length === 0 ? (
-              <p className="text-xs text-slate-400 py-4 text-center">No geofence breach events recorded today.</p>
+          <div className="divide-y divide-slate-200">
+            {loading ? (
+              <p className="text-xs text-slate-600 py-6 text-center">{t('loading')}</p>
+            ) : recentEvents.length === 0 ? (
+              <p className="text-xs text-slate-600 py-6 text-center">{t('noEvents')}</p>
             ) : (
               recentEvents.map((evt) => (
-                <div key={evt.id} className="py-3 flex items-center justify-between">
-                  <div>
+                <div key={evt.id} className="py-3 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
                           evt.event_type === 'EXITED_WARD'
-                            ? 'bg-rose-100 text-rose-800'
-                            : 'bg-emerald-100 text-emerald-800'
+                            ? 'bg-red-100 text-red-900 border-red-300'
+                            : 'bg-green-100 text-green-900 border-green-300'
                         }`}
                       >
-                        {evt.event_type === 'EXITED_WARD' ? 'EXITED' : 'RE-ENTERED'}
+                        {evt.event_type === 'EXITED_WARD' ? t('exited') : t('reEntered')}
                       </span>
-                      <p className="text-sm font-semibold text-slate-800">{evt.employee_name}</p>
+                      <p className="text-sm font-bold text-slate-900 truncate">{evt.employee_name}</p>
                     </div>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className="text-xs text-slate-600 mt-0.5 truncate">
                       Ward {evt.ward_number} ({evt.ward_name}) • {new Date(evt.event_timestamp).toLocaleTimeString()}
                     </p>
                   </div>
-                  <div>
+                  <div className="shrink-0">
                     <span
-                      className={`text-[11px] font-semibold ${
-                        evt.resolved === 1 ? 'text-emerald-600' : 'text-amber-600 font-bold'
+                      className={`text-[11px] font-bold ${
+                        evt.resolved === 1 ? 'text-green-800' : 'text-amber-800'
                       }`}
                     >
-                      {evt.resolved === 1 ? 'Authorized' : 'Action Required'}
+                      {evt.resolved === 1 ? t('authorized') : t('actionRequired')}
                     </span>
                   </div>
                 </div>

@@ -17,19 +17,34 @@ import trackingRoutes from './routes/trackingRoutes';
 import geofenceRoutes from './routes/geofenceRoutes';
 import configRoutes from './routes/configRoutes';
 import reportRoutes from './routes/reportRoutes';
+import taskRoutes from './routes/taskRoutes';
+import downloadRoutes from './routes/downloadRoutes';
 
 export const app: Express = express();
 
 // Security & Utility Middleware
-app.use(helmet());
+app.use(
+  helmet({
+    contentSecurityPolicy: config.isProduction
+      ? undefined
+      : {
+          useDefaults: true,
+          directives: {
+            'upgrade-insecure-requests': null,
+          },
+        },
+  })
+);
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow requests with no origin (e.g. mobile apps or curl) or matched origins
+      // Mobile apps / curl omit Origin header; allow matched CORS origins, block unknown web origins in production
       if (!origin || config.corsOrigins.includes(origin) || config.corsOrigins.includes('*')) {
         callback(null, true);
+      } else if (!config.isProduction) {
+        callback(null, true);
       } else {
-        callback(null, true); // Dev permissive, production allowlist enforced via config
+        callback(new Error(`Origin ${origin} not allowed by SMKC CORS policy`));
       }
     },
     credentials: true,
@@ -43,8 +58,7 @@ if (config.env !== 'test') {
   app.use(morgan('dev'));
 }
 
-// Static directory for uploaded attendance photos (with access control)
-app.use('/uploads', express.static(config.storage.uploadDir));
+// Note: Attendance photographs are served exclusively via authenticated /api/v1/attendance/photos/:fileName
 
 // System Health Endpoint
 app.get('/health', (req: Request, res: Response) => {
@@ -68,6 +82,12 @@ app.use(`${config.apiPrefix}/tracking`, trackingRoutes);
 app.use(`${config.apiPrefix}/geofence`, geofenceRoutes);
 app.use(`${config.apiPrefix}/config`, configRoutes);
 app.use(`${config.apiPrefix}/reports`, reportRoutes);
+app.use(`${config.apiPrefix}/tasks`, taskRoutes);
+
+// Development-only APK download page (never mounted in production)
+if (!config.isProduction && (config.env === 'development' || config.env === 'test')) {
+  app.use('/download', downloadRoutes);
+}
 
 // Catch-all 404 handler
 app.use((req: Request, res: Response, next: NextFunction) => {

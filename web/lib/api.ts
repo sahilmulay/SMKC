@@ -1,4 +1,45 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+function resolveApiBaseUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:5001/api/v1';
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (
+      host &&
+      host !== 'localhost' &&
+      host !== '127.0.0.1' &&
+      (configured.includes('127.0.0.1') || configured.includes('localhost'))
+    ) {
+      return `http://${host}:5001/api/v1`;
+    }
+  }
+  return configured;
+}
+
+const API_BASE_URL = resolveApiBaseUrl();
+
+function cleanParams(obj?: Record<string, any>): Record<string, string> {
+  if (!obj) return {};
+  const cleaned: Record<string, string> = {};
+  for (const [key, val] of Object.entries(obj)) {
+    if (val !== undefined && val !== null && val !== 'undefined' && val !== 'null' && val !== '') {
+      cleaned[key] = String(val);
+    }
+  }
+  return cleaned;
+}
+
+export function getGeofenceBadgeProps(status?: string): { label: string; className: string } {
+  switch (status) {
+    case 'INSIDE_WARD':
+      return { label: 'Inside Ward', className: 'bg-emerald-100 text-emerald-800' };
+    case 'OUTSIDE_WARD':
+      return { label: 'Outside Ward', className: 'bg-rose-100 text-rose-800' };
+    case 'UNCERTAIN':
+      return { label: 'Uncertain GPS', className: 'bg-amber-100 text-amber-800' };
+    case 'BOUNDARY_PENDING_VERIFICATION':
+    default:
+      return { label: 'Pending Verification (Draft)', className: 'bg-amber-100 text-amber-900' };
+  }
+}
 
 export interface ApiResponse<T = any> {
   success: boolean;
@@ -40,18 +81,11 @@ class ApiClient {
     localStorage.removeItem('smkc_user');
   }
 
-  async request<T = any>(
-    endpoint: string,
-    options: RequestInit = {}
-  ): Promise<ApiResponse<T>> {
-    const url = `${API_BASE_URL}${endpoint}`;
+  private async fetchWithAuth(url: string, options: RequestInit = {}): Promise<Response> {
     const token = this.getAccessToken();
-
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
       ...(options.headers as Record<string, string>),
     };
-
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
@@ -59,7 +93,7 @@ class ApiClient {
     let response = await fetch(url, { ...options, headers });
 
     // Handle 401 token refresh
-    if (response.status === 401 && !endpoint.includes('/auth/login') && !endpoint.includes('/auth/refresh')) {
+    if (response.status === 401 && !url.includes('/auth/login') && !url.includes('/auth/refresh')) {
       const refreshToken = this.getRefreshToken();
       if (refreshToken) {
         try {
@@ -83,15 +117,58 @@ class ApiClient {
         } catch {
           this.clearTokens();
         }
+      } else {
+        this.clearTokens();
+        if (typeof window !== 'undefined' && !window.location.pathname.includes('/login')) {
+          window.location.href = '/login';
+        }
       }
     }
 
+    return response;
+  }
+
+  async request<T = any>(
+    endpoint: string,
+    options: RequestInit = {}
+  ): Promise<ApiResponse<T>> {
+    const url = `${API_BASE_URL}${endpoint}`;
+    const response = await this.fetchWithAuth(url, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(options.headers as Record<string, string>),
+      },
+    });
+
     const json = await response.json();
     if (!response.ok) {
-      throw new Error(json.error?.message || 'API request failed');
+      throw new Error(json.error?.message || `API request failed (${response.status})`);
     }
 
     return json;
+  }
+
+  private async downloadAuthenticatedFile(endpoint: string, fallbackFileName: string): Promise<void> {
+    const response = await this.fetchWithAuth(`${API_BASE_URL}${endpoint}`, { method: 'GET' });
+    if (!response.ok) {
+      let msg = `Download failed (${response.status})`;
+      try {
+        const json = await response.json();
+        if (json.error?.message) msg = json.error.message;
+      } catch {}
+      throw new Error(msg);
+    }
+
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = fallbackFileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
   }
 
   // --- Auth APIs ---
@@ -129,7 +206,7 @@ class ApiClient {
   // --- Employees APIs ---
   employees = {
     list: async (filters?: { departmentId?: string; wardId?: string; status?: string }) => {
-      const query = new URLSearchParams(filters as any).toString();
+      const query = new URLSearchParams(cleanParams(filters)).toString();
       const res = await this.request(`/employees${query ? `?${query}` : ''}`);
       return res.data;
     },
@@ -164,29 +241,31 @@ class ApiClient {
     },
   };
 
-  // --- Wards APIs ---
+  // --- Wards & Immutable Boundary Dataset APIs ---
   wards = {
     list: async () => {
       const res = await this.request('/wards');
+      return res.data;
+    },
+    listDatasets: async () => {
+      const res = await this.request('/wards/datasets');
       return res.data;
     },
     get: async (id: string) => {
       const res = await this.request(`/wards/${id}`);
       return res.data;
     },
-    create: async (data: any) => {
-      const res = await this.request('/wards', {
-        method: 'POST',
-        body: JSON.stringify(data),
+    getGeoJson: async (): Promise<{ geojson: any; status: string; accuracy: string }> => {
+      const res = await this.fetchWithAuth(`${API_BASE_URL}/wards/geojson`, {
+        headers: { 'Content-Type': 'application/json' },
       });
-      return res.data;
-    },
-    updateBoundary: async (id: string, boundaryPoints: Array<{ lat: number; lng: number }>) => {
-      const res = await this.request(`/wards/${id}/boundary`, {
-        method: 'PUT',
-        body: JSON.stringify({ boundaryPoints }),
-      });
-      return res.data;
+      if (!res.ok) {
+        throw new Error(`Failed to fetch boundary GeoJSON (${res.status})`);
+      }
+      const status = res.headers.get('X-Boundary-Status') || 'DRAFT_POSITION_UNVERIFIED';
+      const accuracy = res.headers.get('X-Positional-Accuracy') || '1000m';
+      const geojson = await res.json();
+      return { geojson, status, accuracy };
     },
   };
 
@@ -208,7 +287,7 @@ class ApiClient {
   // --- Tracking & Live APIs ---
   tracking = {
     getLive: async (filters?: { wardId?: string; departmentId?: string }) => {
-      const query = new URLSearchParams(filters as any).toString();
+      const query = new URLSearchParams(cleanParams(filters)).toString();
       const res = await this.request(`/tracking/live${query ? `?${query}` : ''}`);
       return res.data;
     },
@@ -222,7 +301,7 @@ class ApiClient {
   // --- Geofence Events APIs ---
   geofence = {
     getEvents: async (filters?: { wardId?: string; employeeId?: string; resolved?: number }) => {
-      const query = new URLSearchParams(filters as any).toString();
+      const query = new URLSearchParams(cleanParams(filters)).toString();
       const res = await this.request(`/geofence/events${query ? `?${query}` : ''}`);
       return res.data;
     },
@@ -235,23 +314,39 @@ class ApiClient {
     },
   };
 
-  // --- Reports Download Helpers ---
+  // --- Reports Download Helpers (Authenticated Blob downloads, no JWT in query string) ---
   reports = {
-    getPdfDownloadUrl: (filters?: Record<string, string>) => {
-      const query = new URLSearchParams(filters || {}).toString();
-      const token = this.getAccessToken();
-      return `${API_BASE_URL}/reports/attendance/pdf?${query}&token=${token}`;
+    downloadAttendancePdf: async (filters?: Record<string, string>) => {
+      const query = new URLSearchParams(cleanParams(filters)).toString();
+      await this.downloadAuthenticatedFile(
+        `/reports/attendance/pdf${query ? `?${query}` : ''}`,
+        'SMKC_Attendance_Report.pdf'
+      );
     },
-    getExcelDownloadUrl: (filters?: Record<string, string>) => {
-      const query = new URLSearchParams(filters || {}).toString();
-      const token = this.getAccessToken();
-      return `${API_BASE_URL}/reports/attendance/excel?${query}&token=${token}`;
+    downloadAttendanceExcel: async (filters?: Record<string, string>) => {
+      const query = new URLSearchParams(cleanParams(filters)).toString();
+      await this.downloadAuthenticatedFile(
+        `/reports/attendance/excel${query ? `?${query}` : ''}`,
+        'SMKC_Attendance_Report.xlsx'
+      );
     },
-    getViolationsPdfUrl: (filters?: Record<string, string>) => {
-      const query = new URLSearchParams(filters || {}).toString();
-      const token = this.getAccessToken();
-      return `${API_BASE_URL}/reports/violations/pdf?${query}&token=${token}`;
+    downloadViolationsPdf: async (filters?: Record<string, string>) => {
+      const query = new URLSearchParams(cleanParams(filters)).toString();
+      await this.downloadAuthenticatedFile(
+        `/reports/violations/pdf${query ? `?${query}` : ''}`,
+        'SMKC_Geofence_Violations.pdf'
+      );
     },
+  };
+
+  // --- Before & After Task Work Photos ---
+  tasks = {
+    list: async (filters?: { wardId?: string; employeeId?: string; status?: string; date?: string }) => {
+      const query = new URLSearchParams(cleanParams(filters)).toString();
+      const res = await this.request(`/tasks${query ? `?${query}` : ''}`);
+      return res.data;
+    },
+    photoUrl: (fileName: string) => `${API_BASE_URL}/tasks/photos/${encodeURIComponent(fileName)}`,
   };
 }
 

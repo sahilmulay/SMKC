@@ -8,6 +8,7 @@ export interface ReportFilters {
   startDate?: string;
   endDate?: string;
   wardId?: string;
+  wardIds?: string[];
   departmentId?: string;
   employeeId?: string;
 }

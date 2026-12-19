@@ -3,21 +3,23 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/authContext';
+import { useLanguage } from '@/lib/i18n';
+import { VoiceGuidanceCard } from '@/components/VoiceGuidanceCard';
 import {
   ShieldAlert,
   ShieldCheck,
   CheckCircle,
-  Clock,
   Filter,
-  MessageSquare,
   X,
   AlertTriangle,
 } from 'lucide-react';
 
 export default function GeofenceEventsPage() {
   const { hasRole } = useAuth();
+  const { t } = useLanguage();
   const [events, setEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Filter
   const [resolvedFilter, setResolvedFilter] = useState<string>('');
@@ -32,12 +34,13 @@ export default function GeofenceEventsPage() {
   const fetchEvents = async () => {
     try {
       setLoading(true);
+      setLoadError(null);
       const data = await api.geofence.getEvents({
         resolved: resolvedFilter !== '' ? Number(resolvedFilter) : undefined,
       });
       setEvents(data || []);
-    } catch (err) {
-      console.error('Failed to load geofence events', err);
+    } catch (err: any) {
+      setLoadError(err.message || 'Failed to load geofence events.');
     } finally {
       setLoading(false);
     }
@@ -71,37 +74,54 @@ export default function GeofenceEventsPage() {
   };
 
   return (
-    <div className="p-8 space-y-6 max-w-7xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-5 max-w-7xl mx-auto bg-white">
+      {/* Draft Boundary Disclaimer */}
+      <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-lg flex items-start gap-2.5 text-amber-950 text-xs">
+        <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+        <span>
+          <strong>{t('draftBannerTitle')}:</strong> {t('draftBannerBody')}
+        </span>
+      </div>
+
+      <VoiceGuidanceCard contextKey="geofence_events" />
+
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <ShieldAlert className="w-6 h-6 text-rose-600" />
-            <span>Ward Geofence Breaches & Transition Events</span>
+          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+            <ShieldAlert className="w-6 h-6 text-red-700" />
+            <span>{t('breachesTitle')}</span>
           </h1>
-          <p className="text-xs text-slate-500">
-            Supervisor review and official justification log for out-of-ward field movement
-          </p>
+          <p className="text-xs text-slate-600">{t('breachesSubtitle')}</p>
         </div>
 
         {/* Filter Dropdown */}
         <div className="flex items-center gap-2">
-          <Filter className="w-4 h-4 text-slate-400" />
+          <Filter className="w-4 h-4 text-slate-500" />
           <select
             value={resolvedFilter}
             onChange={(e) => setResolvedFilter(e.target.value)}
-            className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 shadow-sm cursor-pointer"
+            className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 cursor-pointer"
           >
-            <option value="">All Events</option>
-            <option value="0">Unresolved Breaches (Pending Action)</option>
-            <option value="1">Authorized / Resolved Events</option>
+            <option value="">{t('allEventsFilter')}</option>
+            <option value="0">{t('unresolvedFilter')}</option>
+            <option value="1">{t('resolvedFilter')}</option>
           </select>
         </div>
       </div>
 
+      {loadError && (
+        <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl flex items-center justify-between text-xs text-rose-800">
+          <span>{loadError}</span>
+          <button onClick={fetchEvents} className="px-3 py-1 bg-rose-100 hover:bg-rose-200 rounded font-semibold">
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* Events Table */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <table className="w-full text-left border-collapse text-xs">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+        <table className="w-full min-w-[720px] text-left border-collapse text-xs">
           <thead>
             <tr className="bg-slate-100/75 border-b border-slate-200 text-slate-700 font-bold uppercase tracking-wider text-[11px]">
               <th className="py-3 px-4">Event Timestamp</th>

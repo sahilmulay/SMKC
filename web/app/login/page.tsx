@@ -3,11 +3,14 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/authContext';
-import { Lock, User, Eye, EyeOff, ShieldCheck, AlertCircle } from 'lucide-react';
+import { AppLang, LANGUAGE_LABELS, useLanguage } from '@/lib/i18n';
+import { VoiceGuidanceCard } from '@/components/VoiceGuidanceCard';
+import { Lock, User, Eye, EyeOff, AlertCircle } from 'lucide-react';
 
 export default function LoginPage() {
   const router = useRouter();
   const { login } = useAuth();
+  const { lang, setLang, t } = useLanguage();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -24,7 +27,7 @@ export default function LoginPage() {
       await login({ username, password });
       router.push('/dashboard');
     } catch (err: any) {
-      setError(err.message || 'Login failed. Please verify credentials.');
+      setError(err.message || t('errINVALID_CREDENTIALS'));
     } finally {
       setLoading(false);
     }
@@ -36,59 +39,88 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-900 p-4">
-      <div className="max-w-md w-full bg-slate-800 rounded-xl shadow-2xl border border-slate-700 p-8 space-y-6">
-        {/* Header */}
-        <div className="text-center space-y-2">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-xl bg-sky-600 text-white shadow-lg mb-2">
-            <ShieldCheck className="w-8 h-8" />
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">GeoPresence</h1>
-          <p className="text-xs text-sky-400 font-semibold tracking-wider uppercase">
-            Sangli Miraj Kupwad Municipal Corporation
-          </p>
-          <p className="text-xs text-slate-400">Civic Innovation Forum 2026 – Final Stage</p>
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+      <div className="max-w-md w-full bg-white rounded-xl border border-slate-300 p-6 sm:p-8 space-y-5">
+        {/* Language Selector */}
+        <div className="flex justify-end gap-1.5">
+          {(['en', 'mr', 'kn'] as AppLang[]).map((l) => (
+            <button
+              key={l}
+              type="button"
+              onClick={() => setLang(l)}
+              className={`px-2.5 py-1 rounded text-xs font-semibold border ${
+                lang === l
+                  ? 'bg-blue-700 text-white border-blue-700'
+                  : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-100'
+              }`}
+            >
+              {LANGUAGE_LABELS[l]}
+            </button>
+          ))}
         </div>
 
+        {/* Simple Municipal Header */}
+        <div className="text-center space-y-1.5">
+          <div className="inline-flex items-center justify-center w-12 h-12 rounded-lg bg-blue-700 text-white font-bold text-lg">
+            GP
+          </div>
+          <h1 className="text-2xl font-bold text-slate-900">{t('brandTitle')}</h1>
+          <p className="text-xs font-bold text-blue-800 uppercase">{t('brandSubtitle')}</p>
+          <p className="text-xs text-slate-600">{t('loginSubtitle')}</p>
+        </div>
+
+        <VoiceGuidanceCard contextKey="login" />
+
         {error && (
-          <div className="p-3.5 bg-red-950/70 border border-red-500/50 rounded-lg flex items-center gap-2.5 text-red-200 text-xs">
-            <AlertCircle className="w-4 h-4 flex-shrink-0 text-red-400" />
+          <div className="p-3 bg-red-50 border border-red-300 rounded-lg flex items-center gap-2 text-red-800 text-xs font-medium">
+            <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5">Official Username</label>
+            <label htmlFor="login-username" className="block text-xs font-bold text-slate-800 mb-1.5">
+              {t('username')}
+            </label>
             <div className="relative">
-              <User className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+              <User className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
               <input
+                id="login-username"
+                name="username"
                 type="text"
+                autoComplete="username"
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="e.g. admin or sup_sangli"
-                className="w-full pl-9 pr-4 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 transition"
+                placeholder="superadmin / admin / sup_sangli"
+                className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-blue-700"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5">Password</label>
+            <label htmlFor="login-password" className="block text-xs font-bold text-slate-800 mb-1.5">
+              {t('password')}
+            </label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+              <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
               <input
+                id="login-password"
+                name="password"
                 type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full pl-9 pr-10 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 transition"
+                className="w-full pl-9 pr-10 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-blue-700"
               />
               <button
                 type="button"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-3 text-slate-400 hover:text-slate-200"
+                className="absolute right-3 top-3 text-slate-600 hover:text-slate-900"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -98,36 +130,38 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2.5 px-4 bg-sky-600 hover:bg-sky-500 text-white font-semibold rounded-lg text-sm shadow-md transition disabled:opacity-50"
+            className="w-full py-3 px-4 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-lg text-sm transition disabled:opacity-50"
           >
-            {loading ? 'Authenticating...' : 'Sign In to Portal'}
+            {loading ? t('authenticating') : t('signIn')}
           </button>
         </form>
 
-        {/* Quick Demo Credentials */}
-        <div className="pt-4 border-t border-slate-700/80">
-          <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2 text-center">
-            Demo Credentials
-          </p>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <button
-              type="button"
-              onClick={() => handleQuickLogin('admin', 'Admin@123')}
-              className="p-2 bg-slate-900/80 hover:bg-slate-700/80 text-slate-300 rounded border border-slate-700 text-left transition"
-            >
-              <div className="font-semibold text-sky-400">SMKC Admin</div>
-              <div className="text-[10px] text-slate-400">admin / Admin@123</div>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickLogin('sup_sangli', 'Supervisor@123')}
-              className="p-2 bg-slate-900/80 hover:bg-slate-700/80 text-slate-300 rounded border border-slate-700 text-left transition"
-            >
-              <div className="font-semibold text-emerald-400">Field Supervisor</div>
-              <div className="text-[10px] text-slate-400">sup_sangli / Supervisor@123</div>
-            </button>
+        {/* Development-Only Demo Credentials */}
+        {process.env.NODE_ENV !== 'production' && (
+          <div className="pt-4 border-t border-slate-200 space-y-2">
+            <p className="text-[11px] font-bold text-amber-800 uppercase text-center">
+              {t('devDemoTitle')}
+            </p>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => handleQuickLogin('superadmin', 'Admin@123')}
+                className="p-2.5 bg-slate-50 hover:bg-slate-100 text-slate-900 rounded border border-slate-300 text-left"
+              >
+                <div className="font-bold text-blue-800">Super Admin</div>
+                <div className="text-[11px] text-slate-600">superadmin</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleQuickLogin('sup_sangli', 'Supervisor@123')}
+                className="p-2.5 bg-slate-50 hover:bg-slate-100 text-slate-900 rounded border border-slate-300 text-left"
+              >
+                <div className="font-bold text-green-800">Supervisor</div>
+                <div className="text-[11px] text-slate-600">sup_sangli</div>
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

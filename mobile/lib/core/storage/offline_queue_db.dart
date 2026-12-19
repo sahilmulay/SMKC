@@ -11,6 +11,7 @@ class QueuedLocationPoint {
   final String timestamp;
   final bool isMock;
   final int retryCount;
+  final String? lastError;
 
   QueuedLocationPoint({
     required this.id,
@@ -20,6 +21,7 @@ class QueuedLocationPoint {
     required this.timestamp,
     this.isMock = false,
     this.retryCount = 0,
+    this.lastError,
   });
 
   Map<String, dynamic> toMap() {
@@ -31,6 +33,7 @@ class QueuedLocationPoint {
       'timestamp': timestamp,
       'is_mock': isMock ? 1 : 0,
       'retry_count': retryCount,
+      'last_error': lastError,
     };
   }
 
@@ -43,6 +46,7 @@ class QueuedLocationPoint {
       timestamp: map['timestamp'] as String,
       isMock: (map['is_mock'] as int) == 1,
       retryCount: map['retry_count'] as int,
+      lastError: map['last_error'] as String?,
     );
   }
 }
@@ -67,7 +71,12 @@ class OfflineQueueDb {
 
     return await openDatabase(
       path,
-      version: 1,
+      version: 2,
+      onConfigure: (db) async {
+        // WAL mode + busy timeout allow safe concurrent access between UI and background isolates
+        await db.execute('PRAGMA journal_mode=WAL');
+        await db.execute('PRAGMA busy_timeout=3000');
+      },
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE offline_locations (
@@ -75,16 +84,26 @@ class OfflineQueueDb {
             latitude REAL NOT NULL,
             longitude REAL NOT NULL,
             accuracy REAL NOT NULL,
-            timestamp TEXT NOT NULL,
+            timestamp TEXT NOT NULL UNIQUE,
             is_mock INTEGER NOT NULL DEFAULT 0,
-            retry_count INTEGER NOT NULL DEFAULT 0
+            retry_count INTEGER NOT NULL DEFAULT 0,
+            last_error TEXT
           )
         ''');
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          try {
+            await db.execute('ALTER TABLE offline_locations ADD COLUMN last_error TEXT');
+          } catch (_) {}
+        }
       },
     );
   }
 
+  /// Enqueues a GPS point safely with duplicate prevention.
   Future<void> enqueueLocation({
+    String? id,
     required double latitude,
     required double longitude,
     required double accuracy,
@@ -92,8 +111,18 @@ class OfflineQueueDb {
     bool isMock = false,
   }) async {
     final db = await database;
+    // Prevent duplicate enqueueing for identical timestamps
+    final existing = await db.query(
+      'offline_locations',
+      columns: ['id'],
+      where: 'timestamp = ?',
+      whereArgs: [timestamp],
+      limit: 1,
+    );
+    if (existing.isNotEmpty) return;
+
     final point = QueuedLocationPoint(
-      id: const Uuid().v4(),
+      id: id ?? const Uuid().v4(),
       latitude: latitude,
       longitude: longitude,
       accuracy: accuracy,
@@ -104,7 +133,7 @@ class OfflineQueueDb {
     await db.insert(
       'offline_locations',
       point.toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
+      conflictAlgorithm: ConflictAlgorithm.ignore,
     );
   }
 
@@ -129,9 +158,30 @@ class OfflineQueueDb {
     );
   }
 
+  Future<void> incrementRetryCount(List<String> ids, String errorMessage) async {
+    if (ids.isEmpty) return;
+    final db = await database;
+    final placeholders = List.filled(ids.length, '?').join(',');
+    await db.rawUpdate(
+      'UPDATE offline_locations SET retry_count = retry_count + 1, last_error = ? WHERE id IN ($placeholders)',
+      [errorMessage, ...ids],
+    );
+  }
+
   Future<int> getPendingCount() async {
     final db = await database;
     final res = await db.rawQuery('SELECT COUNT(*) as count FROM offline_locations');
     return Sqflite.firstIntValue(res) ?? 0;
+  }
+
+  Future<int> getMaxRetryCount() async {
+    final db = await database;
+    final res = await db.rawQuery('SELECT MAX(retry_count) as max_retry FROM offline_locations');
+    return Sqflite.firstIntValue(res) ?? 0;
+  }
+
+  Future<void> clearAll() async {
+    final db = await database;
+    await db.delete('offline_locations');
   }
 }

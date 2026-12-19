@@ -3,12 +3,15 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/authContext';
+import { useLanguage } from '@/lib/i18n';
 import { Building2, Plus, X, AlertCircle } from 'lucide-react';
 
 export default function DepartmentsPage() {
   const { hasRole } = useAuth();
+  const { t } = useLanguage();
   const [departments, setDepartments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
@@ -19,10 +22,11 @@ export default function DepartmentsPage() {
   const fetchDepartments = async () => {
     try {
       setLoading(true);
+      setLoadError(null);
       const data = await api.departments.list();
       setDepartments(data || []);
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      setLoadError(err.message || 'Failed to load municipal departments.');
     } finally {
       setLoading(false);
     }
@@ -51,32 +55,45 @@ export default function DepartmentsPage() {
   };
 
   return (
-    <div className="p-8 space-y-6 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between pb-6 border-b border-slate-200">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto bg-white">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <Building2 className="w-6 h-6 text-sky-600" />
-            <span>SMKC Municipal Departments</span>
+          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+            <Building2 className="w-6 h-6 text-blue-700" />
+            <span>{t('departmentsTitle')}</span>
           </h1>
-          <p className="text-xs text-slate-500">
-            Administrative division configuration for Sangli Miraj Kupwad Municipal Corporation
-          </p>
+          <p className="text-xs text-slate-600">{t('departmentsSubtitle')}</p>
         </div>
 
         {hasRole('SUPER_ADMIN', 'ADMIN') && (
           <button
+            type="button"
             onClick={() => setShowModal(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-semibold shadow-sm transition"
+            className="flex items-center gap-2 px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-bold self-start sm:self-auto"
           >
             <Plus className="w-4 h-4" />
-            <span>Create Department</span>
+            <span>{t('createDepartment')}</span>
           </button>
         )}
       </div>
 
+      {loadError && (
+        <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl flex items-center justify-between text-xs text-rose-800">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <button onClick={fetchDepartments} className="px-3 py-1 bg-rose-100 hover:bg-rose-200 rounded font-semibold">
+            Retry
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {loading ? (
-          <div className="col-span-full py-12 text-center text-slate-400">Loading departments...</div>
+          <div className="col-span-full py-12 text-center text-slate-400 text-xs">Loading departments...</div>
+        ) : departments.length === 0 ? (
+          <div className="col-span-full py-12 text-center text-slate-400 text-xs">No municipal departments configured.</div>
         ) : (
           departments.map((dept) => (
             <div

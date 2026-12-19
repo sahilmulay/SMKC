@@ -9,17 +9,17 @@ describe('Phases 3, 4 & 5: Attendance, Continuous Tracking & Geofencing', () => 
   let exitEventId: string;
 
   beforeAll(async () => {
-    // 1. Authenticate Field Employee Rahul
+    // 1. Authenticate Field Employee Ward 14
     const empRes = await request(app)
       .post('/api/v1/auth/login')
-      .send({ username: 'emp_rahul', password: 'Field@123' });
+      .send({ username: 'emp_14', password: 'emp_14' });
     rahulToken = empRes.body.data.accessToken;
     rahulEmployeeId = empRes.body.data.user.employee.id;
 
-    // 2. Authenticate Supervisor
+    // 2. Authenticate Ward 14 Supervisor
     const supRes = await request(app)
       .post('/api/v1/auth/login')
-      .send({ username: 'sup_sangli', password: 'Supervisor@123' });
+      .send({ username: 'supervisor_14', password: 'sup_14' });
     supervisorToken = supRes.body.data.accessToken;
 
     // 3. Reset any previous test attendance records for Rahul to guarantee a fresh duty shift
@@ -32,6 +32,18 @@ describe('Phases 3, 4 & 5: Attendance, Continuous Tracking & Geofencing', () => 
       [rahulEmployeeId]
     );
     await db.execute('DELETE FROM attendance WHERE employee_id = $1', [rahulEmployeeId]);
+
+    // Activate boundary dataset for geofencing simulation in this test suite (with required approver metadata)
+    await db.execute(
+      "UPDATE boundary_datasets SET status = 'ACTIVE', approved_by = 'user-admin', approved_at = CURRENT_TIMESTAMP WHERE id = 'bd-smkc-approx-2025'"
+    );
+  });
+
+  afterAll(async () => {
+    // Restore boundary dataset to reviewed DRAFT_POSITION_UNVERIFIED status
+    await db.execute(
+      "UPDATE boundary_datasets SET status = 'DRAFT_POSITION_UNVERIFIED', approved_by = NULL, approved_at = NULL WHERE id = 'bd-smkc-approx-2025'"
+    );
   });
 
   describe('Attendance Check-In Workflow (/api/v1/attendance/check-in)', () => {
@@ -59,8 +71,8 @@ describe('Phases 3, 4 & 5: Attendance, Continuous Tracking & Geofencing', () => 
         .post('/api/v1/attendance/check-in')
         .set('Authorization', `Bearer ${rahulToken}`)
         .attach('photo', dummyJpg, 'selfie_checkin.jpg')
-        .field('latitude', '16.8540000') // Inside Ward 1 (Sangli Gaonthan)
-        .field('longitude', '74.5680000')
+        .field('latitude', '16.8616000') // Inside Ward 14 (Gaonbhag Ganpati Temple)
+        .field('longitude', '74.5565000')
         .field('accuracy', '12.5');
 
       expect([200, 201]).toContain(res.status);
@@ -85,14 +97,14 @@ describe('Phases 3, 4 & 5: Attendance, Continuous Tracking & Geofencing', () => 
       const now = new Date();
       const points = [
         {
-          latitude: 16.8550000,
-          longitude: 74.5690000,
+          latitude: 16.8617000,
+          longitude: 74.5566000,
           accuracy: 10.0,
           timestamp: new Date(now.getTime() + 5 * 60000).toISOString(),
         },
         {
-          latitude: 16.8560000,
-          longitude: 74.5700000,
+          latitude: 16.8618000,
+          longitude: 74.5567000,
           accuracy: 11.0,
           timestamp: new Date(now.getTime() + 10 * 60000).toISOString(),
         },
@@ -139,11 +151,11 @@ describe('Phases 3, 4 & 5: Attendance, Continuous Tracking & Geofencing', () => 
 
     it('should detect re-entry into assigned ward and trigger RE_ENTERED_WARD event', async () => {
       const now = new Date();
-      // Rahul returns to central Sangli inside Ward 1
+      // Rahul returns to central Sangli inside Ward 14
       const reEntryPoints = [
         {
-          latitude: 16.8540000,
-          longitude: 74.5680000,
+          latitude: 16.8616000,
+          longitude: 74.5565000,
           accuracy: 9.0,
           timestamp: new Date(now.getTime() + 25 * 60000).toISOString(),
         },
@@ -167,8 +179,8 @@ describe('Phases 3, 4 & 5: Attendance, Continuous Tracking & Geofencing', () => 
       expect(res.status).toBe(200);
       const rahulLive = res.body.data.find((p: any) => p.employee_id === rahulEmployeeId);
       expect(rahulLive).toBeDefined();
-      expect(rahulLive.employee_code).toBe('SMKC-SWM-0101');
-      expect(rahulLive.ward_number).toBe(1);
+      expect(rahulLive.employee_code).toBe('SMKC-EMP-W14-1');
+      expect(rahulLive.ward_number).toBe(14);
       expect(rahulLive.geofence_status).toBe('INSIDE_WARD');
     });
 
@@ -226,8 +238,8 @@ describe('Phases 3, 4 & 5: Attendance, Continuous Tracking & Geofencing', () => 
         .post('/api/v1/attendance/check-out')
         .set('Authorization', `Bearer ${rahulToken}`)
         .attach('photo', dummyJpg, 'selfie_checkout.jpg')
-        .field('latitude', '16.8540000')
-        .field('longitude', '74.5680000')
+        .field('latitude', '16.8616000')
+        .field('longitude', '74.5565000')
         .field('accuracy', '10.0');
 
       expect(res.status).toBe(200);
@@ -251,8 +263,8 @@ describe('Phases 3, 4 & 5: Attendance, Continuous Tracking & Geofencing', () => 
         .post('/api/v1/attendance/check-out')
         .set('Authorization', `Bearer ${rahulToken}`)
         .attach('photo', dummyJpg, 'selfie_checkout.jpg')
-        .field('latitude', '16.8540000')
-        .field('longitude', '74.5680000')
+        .field('latitude', '16.8616000')
+        .field('longitude', '74.5565000')
         .field('accuracy', '10.0');
 
       expect(res.status).toBe(400);
