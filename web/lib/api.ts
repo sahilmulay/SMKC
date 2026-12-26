@@ -60,22 +60,27 @@ export interface ApiResponse<T = any> {
 class ApiClient {
   private getAccessToken(): string | null {
     if (typeof window === 'undefined') return null;
-    return localStorage.getItem('smkc_access_token');
+    return sessionStorage.getItem('smkc_access_token');
   }
 
   private getRefreshToken(): string | null {
     if (typeof window === 'undefined') return null;
-    return localStorage.getItem('smkc_refresh_token');
+    return sessionStorage.getItem('smkc_refresh_token');
   }
 
   private setTokens(accessToken: string, refreshToken: string): void {
     if (typeof window === 'undefined') return;
-    localStorage.setItem('smkc_access_token', accessToken);
-    localStorage.setItem('smkc_refresh_token', refreshToken);
+    sessionStorage.setItem('smkc_access_token', accessToken);
+    sessionStorage.setItem('smkc_refresh_token', refreshToken);
+    localStorage.removeItem('smkc_access_token');
+    localStorage.removeItem('smkc_refresh_token');
   }
 
   public clearTokens(): void {
     if (typeof window === 'undefined') return;
+    sessionStorage.removeItem('smkc_access_token');
+    sessionStorage.removeItem('smkc_refresh_token');
+    sessionStorage.removeItem('smkc_user');
     localStorage.removeItem('smkc_access_token');
     localStorage.removeItem('smkc_refresh_token');
     localStorage.removeItem('smkc_user');
@@ -182,7 +187,8 @@ class ApiClient {
         }
       );
       this.setTokens(res.data.accessToken, res.data.refreshToken);
-      localStorage.setItem('smkc_user', JSON.stringify(res.data.user));
+      sessionStorage.setItem('smkc_user', JSON.stringify(res.data.user));
+      localStorage.removeItem('smkc_user');
       return res.data;
     },
     logout: async () => {
@@ -339,6 +345,22 @@ class ApiClient {
     },
   };
 
+  // --- Attendance History & Selfie Photos ---
+  attendance = {
+    getHistory: async (filters?: {
+      employeeId?: string;
+      wardId?: string;
+      departmentId?: string;
+      startDate?: string;
+      endDate?: string;
+    }) => {
+      const query = new URLSearchParams(cleanParams(filters)).toString();
+      const res = await this.request(`/attendance/history${query ? `?${query}` : ''}`);
+      return res.data;
+    },
+    photoUrl: (fileName: string) => `${API_BASE_URL}/attendance/photos/${encodeURIComponent(fileName)}`,
+  };
+
   // --- Before & After Task Work Photos ---
   tasks = {
     list: async (filters?: { wardId?: string; employeeId?: string; status?: string; date?: string }) => {
@@ -347,6 +369,45 @@ class ApiClient {
       return res.data;
     },
     photoUrl: (fileName: string) => `${API_BASE_URL}/tasks/photos/${encodeURIComponent(fileName)}`,
+  };
+
+  // --- Citizen Reviews & Complaints ---
+  complaints = {
+    list: async (filters?: { wardId?: string; status?: string }) => {
+      const query = new URLSearchParams(cleanParams(filters)).toString();
+      const res = await this.request(`/complaints${query ? `?${query}` : ''}`);
+      return res.data;
+    },
+    listWardsPublic: async () => {
+      const res = await fetch(`${API_BASE_URL}/complaints/wards`);
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error?.message || 'Failed to load wards');
+      return json.data;
+    },
+    create: async (data: {
+      citizenName: string;
+      citizenPhone?: string;
+      wardId?: string;
+      category: string;
+      rating?: number | null;
+      description: string;
+    }) => {
+      const res = await fetch(`${API_BASE_URL}/complaints`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error?.message || 'Failed to submit complaint');
+      return json.data;
+    },
+    updateStatus: async (id: string, data: { status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED'; resolutionNotes?: string }) => {
+      const res = await this.request(`/complaints/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      });
+      return res.data;
+    },
   };
 }
 

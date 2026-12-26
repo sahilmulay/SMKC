@@ -218,6 +218,7 @@ export class AttendanceService {
     departmentId?: string;
     startDate?: string;
     endDate?: string;
+    subjectType?: 'SUPERVISOR' | 'EMPLOYEE' | 'ALL';
   }): Promise<AttendanceRecord[]> {
     return await attendanceRepository.findHistory(filters);
   }

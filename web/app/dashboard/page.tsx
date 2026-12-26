@@ -8,6 +8,7 @@ import { VoiceGuidanceCard } from '@/components/VoiceGuidanceCard';
 import {
   Users,
   UserCheck,
+  UserX,
   Radio,
   ShieldCheck,
   ShieldAlert,
@@ -17,23 +18,27 @@ import {
   MapPin,
   AlertTriangle,
   AlertCircle,
+  X,
 } from 'lucide-react';
+
+type CardKey =
+  | 'TOTAL'
+  | 'PRESENT'
+  | 'ABSENT'
+  | 'TRACKING'
+  | 'INSIDE'
+  | 'OUTSIDE'
+  | 'EVENTS';
 
 export default function DashboardOverviewPage() {
   const { t } = useLanguage();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [boundaryStatus, setBoundaryStatus] = useState<string>('DRAFT_POSITION_UNVERIFIED');
-  const [stats, setStats] = useState({
-    totalEmployees: 0,
-    presentToday: 0,
-    currentlyTracking: 0,
-    insideWards: 0,
-    outsideWards: 0,
-    totalViolations: 0,
-  });
-  const [liveStaff, setLiveStaff] = useState<any[]>([]);
-  const [recentEvents, setRecentEvents] = useState<any[]>([]);
+  const [allEmployees, setAllEmployees] = useState<any[]>([]);
+  const [allLive, setAllLive] = useState<any[]>([]);
+  const [allEvents, setAllEvents] = useState<any[]>([]);
+  const [activeCard, setActiveCard] = useState<CardKey | null>(null);
 
   const fetchData = async () => {
     try {
@@ -50,21 +55,9 @@ export default function DashboardOverviewPage() {
         setBoundaryStatus(geojsonRes.status);
       }
 
-      const trackingList = live || [];
-      const insideCount = trackingList.filter((p: any) => p.geofence_status === 'INSIDE_WARD').length;
-      const outsideCount = trackingList.filter((p: any) => p.geofence_status === 'OUTSIDE_WARD').length;
-
-      setStats({
-        totalEmployees: (employees || []).length,
-        presentToday: trackingList.length,
-        currentlyTracking: trackingList.filter((p: any) => p.tracking_status === 'ACTIVE').length,
-        insideWards: insideCount,
-        outsideWards: outsideCount,
-        totalViolations: (events || []).length,
-      });
-
-      setLiveStaff(trackingList.slice(0, 5));
-      setRecentEvents((events || []).slice(0, 5));
+      setAllEmployees(employees || []);
+      setAllLive(live || []);
+      setAllEvents(events || []);
     } catch (err: any) {
       setError(err.message || t('errNETWORK'));
     } finally {
@@ -78,13 +71,23 @@ export default function DashboardOverviewPage() {
     return () => clearInterval(interval);
   }, []);
 
-  const statCards = [
-    { title: t('totalStaff'), value: stats.totalEmployees, icon: Users },
-    { title: t('presentToday'), value: stats.presentToday, icon: UserCheck },
-    { title: t('activelyTracking'), value: stats.currentlyTracking, icon: Radio },
-    { title: t('insideWard'), value: stats.insideWards, icon: ShieldCheck },
-    { title: t('outsideWard'), value: stats.outsideWards, icon: ShieldAlert },
-    { title: t('totalEvents'), value: stats.totalViolations, icon: Clock },
+  const presentIds = new Set(allLive.map((p) => p.employee_id));
+  const absentEmployees = allEmployees.filter((e) => !presentIds.has(e.id));
+  const activeTrackingList = allLive.filter((p) => p.tracking_status === 'ACTIVE');
+  const insideList = allLive.filter((p) => p.geofence_status === 'INSIDE_WARD');
+  const outsideList = allLive.filter((p) => p.geofence_status === 'OUTSIDE_WARD');
+
+  const liveStaff = allLive.slice(0, 5);
+  const recentEvents = allEvents.slice(0, 5);
+
+  const statCards: { key: CardKey; title: string; value: number; icon: any; accent?: string }[] = [
+    { key: 'TOTAL', title: t('totalStaff'), value: allEmployees.length, icon: Users },
+    { key: 'PRESENT', title: t('presentToday'), value: allLive.length, icon: UserCheck, accent: 'text-emerald-700' },
+    { key: 'ABSENT', title: 'Absent Today', value: absentEmployees.length, icon: UserX, accent: 'text-rose-700' },
+    { key: 'TRACKING', title: t('activelyTracking'), value: activeTrackingList.length, icon: Radio },
+    { key: 'INSIDE', title: t('insideWard'), value: insideList.length, icon: ShieldCheck, accent: 'text-emerald-700' },
+    { key: 'OUTSIDE', title: t('outsideWard'), value: outsideList.length, icon: ShieldAlert, accent: 'text-rose-700' },
+    { key: 'EVENTS', title: t('totalEvents'), value: allEvents.length, icon: Clock },
   ];
 
   const badgeLabel = (status?: string) => {
@@ -93,6 +96,29 @@ export default function DashboardOverviewPage() {
     if (status === 'UNCERTAIN') return { label: t('uncertainGps'), cls: 'bg-amber-100 text-amber-900 border-amber-300' };
     return { label: t('pendingDraft'), cls: 'bg-amber-100 text-amber-900 border-amber-300' };
   };
+
+  const getModalContent = () => {
+    switch (activeCard) {
+      case 'TOTAL':
+        return { title: `${t('totalStaff')} (${allEmployees.length})`, mode: 'employees' as const, items: allEmployees };
+      case 'PRESENT':
+        return { title: `${t('presentToday')} (${allLive.length})`, mode: 'live' as const, items: allLive };
+      case 'ABSENT':
+        return { title: `Absent Today (${absentEmployees.length})`, mode: 'employees' as const, items: absentEmployees };
+      case 'TRACKING':
+        return { title: `${t('activelyTracking')} (${activeTrackingList.length})`, mode: 'live' as const, items: activeTrackingList };
+      case 'INSIDE':
+        return { title: `${t('insideWard')} (${insideList.length})`, mode: 'live' as const, items: insideList };
+      case 'OUTSIDE':
+        return { title: `${t('outsideWard')} (${outsideList.length})`, mode: 'live' as const, items: outsideList };
+      case 'EVENTS':
+        return { title: `${t('totalEvents')} (${allEvents.length})`, mode: 'events' as const, items: allEvents };
+      default:
+        return null;
+    }
+  };
+
+  const modal = getModalContent();
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-5 max-w-7xl mx-auto bg-white">
@@ -107,14 +133,14 @@ export default function DashboardOverviewPage() {
         </div>
       )}
 
-      {/* Voice Guidance */}
+      {/* Voice Guidance (automatically hidden for SUPER_ADMIN) */}
       <VoiceGuidanceCard contextKey="web_dashboard" />
 
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">{t('dashboardTitle')}</h1>
-          <p className="text-sm text-slate-600">{t('dashboardSubtitle')}</p>
+          <p className="text-sm text-slate-600">{t('dashboardSubtitle')} — click any card below to view staff names</p>
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -153,23 +179,26 @@ export default function DashboardOverviewPage() {
         </div>
       )}
 
-      {/* Metric Cards Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-        {statCards.map((card, i) => {
+      {/* Clickable Metric Cards Grid */}
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+        {statCards.map((card) => {
           const Icon = card.icon;
           return (
-            <div
-              key={i}
-              className="p-4 rounded-lg border border-slate-300 bg-white flex flex-col justify-between"
+            <button
+              key={card.key}
+              type="button"
+              onClick={() => setActiveCard(card.key)}
+              className="text-left p-4 rounded-lg border border-slate-300 hover:border-blue-600 hover:bg-blue-50/40 bg-white flex flex-col justify-between transition cursor-pointer"
             >
-              <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center justify-between mb-2 gap-1">
                 <span className="text-xs font-bold text-slate-700 truncate">{card.title}</span>
-                <Icon className="w-4 h-4 text-blue-700 shrink-0" />
+                <Icon className={`w-4 h-4 shrink-0 ${card.accent || 'text-blue-700'}`} />
               </div>
               <div className="text-2xl font-extrabold text-slate-900">
                 {loading ? '...' : card.value}
               </div>
-            </div>
+              <span className="text-[10px] font-semibold text-blue-700 mt-1">View list →</span>
+            </button>
           );
         })}
       </div>
@@ -269,6 +298,134 @@ export default function DashboardOverviewPage() {
           </div>
         </div>
       </div>
+
+      {/* Clickable KPI Details Modal */}
+      {modal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          onClick={() => setActiveCard(null)}
+        >
+          <div
+            className="bg-white rounded-xl shadow-2xl max-w-3xl w-full max-h-[85vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-5 border-b border-slate-200 flex items-center justify-between gap-3">
+              <h3 className="text-lg font-bold text-slate-900">{modal.title}</h3>
+              <button
+                type="button"
+                onClick={() => setActiveCard(null)}
+                className="p-1 rounded hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto p-5">
+              {modal.items.length === 0 ? (
+                <p className="text-xs text-slate-500 text-center py-8">No records to display.</p>
+              ) : modal.mode === 'employees' ? (
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-100 text-slate-700 font-bold uppercase text-[11px] border-b">
+                      <th className="py-2.5 px-3">ID / Code</th>
+                      <th className="py-2.5 px-3">Name</th>
+                      <th className="py-2.5 px-3">Role</th>
+                      <th className="py-2.5 px-3">Department</th>
+                      <th className="py-2.5 px-3">Ward</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {modal.items.map((emp: any) => (
+                      <tr key={emp.id} className="hover:bg-slate-50">
+                        <td className="py-2.5 px-3 font-mono font-semibold text-slate-800">{emp.employee_code}</td>
+                        <td className="py-2.5 px-3 font-bold text-slate-900">{emp.full_name}</td>
+                        <td className="py-2.5 px-3">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              emp.is_supervisor === 1
+                                ? 'bg-blue-100 text-blue-800'
+                                : 'bg-slate-100 text-slate-700'
+                            }`}
+                          >
+                            {emp.is_supervisor === 1 ? 'Supervisor' : 'Employee'}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-600">{emp.department_name}</td>
+                        <td className="py-2.5 px-3 text-slate-700">
+                          {emp.ward_number ? `Ward ${emp.ward_number}` : '-'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : modal.mode === 'live' ? (
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-100 text-slate-700 font-bold uppercase text-[11px] border-b">
+                      <th className="py-2.5 px-3">ID / Code</th>
+                      <th className="py-2.5 px-3">Name</th>
+                      <th className="py-2.5 px-3">Department</th>
+                      <th className="py-2.5 px-3">Ward</th>
+                      <th className="py-2.5 px-3">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {modal.items.map((staff: any) => {
+                      const badge = badgeLabel(staff.geofence_status);
+                      return (
+                        <tr key={staff.employee_id} className="hover:bg-slate-50">
+                          <td className="py-2.5 px-3 font-mono font-semibold text-slate-800">{staff.employee_code}</td>
+                          <td className="py-2.5 px-3 font-bold text-slate-900">{staff.employee_name}</td>
+                          <td className="py-2.5 px-3 text-slate-600">{staff.department_name}</td>
+                          <td className="py-2.5 px-3 text-slate-700">Ward {staff.ward_number}</td>
+                          <td className="py-2.5 px-3">
+                            <span className={`px-2 py-0.5 rounded border text-[10px] font-bold ${badge.cls}`}>
+                              {badge.label}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              ) : (
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-100 text-slate-700 font-bold uppercase text-[11px] border-b">
+                      <th className="py-2.5 px-3">Time</th>
+                      <th className="py-2.5 px-3">Staff</th>
+                      <th className="py-2.5 px-3">Ward</th>
+                      <th className="py-2.5 px-3">Event</th>
+                      <th className="py-2.5 px-3">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {modal.items.map((evt: any) => (
+                      <tr key={evt.id} className="hover:bg-slate-50">
+                        <td className="py-2.5 px-3 font-mono">{new Date(evt.event_timestamp).toLocaleString()}</td>
+                        <td className="py-2.5 px-3 font-bold text-slate-900">{evt.employee_name}</td>
+                        <td className="py-2.5 px-3">Ward {evt.ward_number}</td>
+                        <td className="py-2.5 px-3">{evt.event_type}</td>
+                        <td className="py-2.5 px-3">{evt.resolved === 1 ? t('authorized') : t('actionRequired')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            <div className="p-4 border-t border-slate-200 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setActiveCard(null)}
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-bold text-slate-800"
+              >
+                {t('close')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

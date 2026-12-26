@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/authContext';
 import { AppLang, LANGUAGE_LABELS, useLanguage } from '@/lib/i18n';
@@ -135,6 +136,15 @@ export default function LoginPage() {
             {loading ? t('authenticating') : t('signIn')}
           </button>
         </form>
+
+        <div className="text-center pt-2">
+          <Link
+            href="/feedback"
+            className="text-xs font-semibold text-blue-700 hover:underline"
+          >
+            Citizen Review &amp; Complaints Form →
+          </Link>
+        </div>
 
         {/* Development-Only Demo Credentials */}
         {process.env.NODE_ENV !== 'production' && (

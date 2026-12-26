@@ -7,7 +7,7 @@ export default function HomePage() {
   const router = useRouter();
 
   useEffect(() => {
-    const token = localStorage.getItem('smkc_access_token');
+    const token = sessionStorage.getItem('smkc_access_token');
     if (token) {
       router.replace('/dashboard');
     } else {

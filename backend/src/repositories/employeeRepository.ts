@@ -20,6 +20,7 @@ export interface EmployeeWithDetails {
   ward_number: number | null;
   ward_name: string | null;
   assignment_id: string | null;
+  is_supervisor?: number;
 }
 
 export class EmployeeRepository {
@@ -35,7 +36,11 @@ export class EmployeeRepository {
         w.id AS ward_id,
         w.ward_number,
         w.name AS ward_name,
-        ewa.id AS assignment_id
+        ewa.id AS assignment_id,
+        CASE WHEN EXISTS (
+          SELECT 1 FROM user_roles ur JOIN roles r ON ur.role_id = r.id
+          WHERE ur.user_id = e.user_id AND r.name = 'SUPERVISOR'
+        ) THEN 1 ELSE 0 END AS is_supervisor
       FROM employees e
       JOIN departments d ON e.department_id = d.id
       LEFT JOIN employee_ward_assignments ewa ON e.id = ewa.employee_id AND ewa.is_active = 1
@@ -72,7 +77,11 @@ export class EmployeeRepository {
         w.id AS ward_id,
         w.ward_number,
         w.name AS ward_name,
-        ewa.id AS assignment_id
+        ewa.id AS assignment_id,
+        CASE WHEN EXISTS (
+          SELECT 1 FROM user_roles ur JOIN roles r ON ur.role_id = r.id
+          WHERE ur.user_id = e.user_id AND r.name = 'SUPERVISOR'
+        ) THEN 1 ELSE 0 END AS is_supervisor
       FROM employees e
       JOIN departments d ON e.department_id = d.id
       LEFT JOIN employee_ward_assignments ewa ON e.id = ewa.employee_id AND ewa.is_active = 1
@@ -92,7 +101,11 @@ export class EmployeeRepository {
         w.id AS ward_id,
         w.ward_number,
         w.name AS ward_name,
-        ewa.id AS assignment_id
+        ewa.id AS assignment_id,
+        CASE WHEN EXISTS (
+          SELECT 1 FROM user_roles ur JOIN roles r ON ur.role_id = r.id
+          WHERE ur.user_id = e.user_id AND r.name = 'SUPERVISOR'
+        ) THEN 1 ELSE 0 END AS is_supervisor
       FROM employees e
       JOIN departments d ON e.department_id = d.id
       LEFT JOIN employee_ward_assignments ewa ON e.id = ewa.employee_id AND ewa.is_active = 1
@@ -112,7 +125,11 @@ export class EmployeeRepository {
         w.id AS ward_id,
         w.ward_number,
         w.name AS ward_name,
-        ewa.id AS assignment_id
+        ewa.id AS assignment_id,
+        CASE WHEN EXISTS (
+          SELECT 1 FROM user_roles ur JOIN roles r ON ur.role_id = r.id
+          WHERE ur.user_id = e.user_id AND r.name = 'SUPERVISOR'
+        ) THEN 1 ELSE 0 END AS is_supervisor
       FROM employees e
       JOIN departments d ON e.department_id = d.id
       LEFT JOIN employee_ward_assignments ewa ON e.id = ewa.employee_id AND ewa.is_active = 1

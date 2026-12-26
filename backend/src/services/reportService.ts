@@ -11,6 +11,7 @@ export interface ReportFilters {
   wardIds?: string[];
   departmentId?: string;
   employeeId?: string;
+  subjectType?: 'SUPERVISOR' | 'EMPLOYEE' | 'ALL';
 }
 
 export class ReportService {
@@ -46,7 +47,12 @@ export class ReportService {
         .font('Helvetica-Bold')
         .fillColor('#111827')
         .moveDown(0.5)
-        .text('OFFICIAL MUNICIPAL ATTENDANCE REPORT', { align: 'center' });
+        .text(
+          filters.subjectType === 'SUPERVISOR'
+            ? 'OFFICIAL SUPERVISOR ATTENDANCE REPORT'
+            : 'OFFICIAL MUNICIPAL ATTENDANCE REPORT',
+          { align: 'center' }
+        );
 
       doc
         .fontSize(9)
@@ -87,7 +93,7 @@ export class ReportService {
 
       doc.text('Date', startX + 5, currentY + 6);
       doc.text('Code', startX + 65, currentY + 6);
-      doc.text('Employee Name', startX + 130, currentY + 6);
+      doc.text(filters.subjectType === 'SUPERVISOR' ? 'Supervisor Name' : 'Employee Name', startX + 130, currentY + 6);
       doc.text('Ward', startX + 240, currentY + 6);
       doc.text('Check-In', startX + 310, currentY + 6);
       doc.text('Status', startX + 380, currentY + 6);
@@ -152,24 +158,34 @@ export class ReportService {
    */
   async generateAttendanceExcel(filters: ReportFilters): Promise<Buffer> {
     const records = await attendanceRepository.findHistory(filters);
-    const violations = await trackingRepository.getGeofenceEvents({
-      wardId: filters.wardId,
-      employeeId: filters.employeeId,
-    });
+    const includeViolationsSheet = filters.subjectType !== 'SUPERVISOR';
+    const violations = includeViolationsSheet
+      ? await trackingRepository.getGeofenceEvents({
+          wardId: filters.wardId,
+          wardIds: filters.wardIds,
+          employeeId: filters.employeeId,
+        })
+      : [];
 
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'SMKC GeoPresence Civic System';
     workbook.created = new Date();
 
     // Sheet 1: Attendance Log
-    const attSheet = workbook.addWorksheet('Daily Attendance', {
-      views: [{ state: 'frozen', ySplit: 2 }],
-    });
+    const attSheet = workbook.addWorksheet(
+      filters.subjectType === 'SUPERVISOR' ? 'Supervisor Attendance' : 'Daily Attendance',
+      {
+        views: [{ state: 'frozen', ySplit: 2 }],
+      }
+    );
 
     // Title Row
     attSheet.mergeCells('A1:I1');
     const titleCell = attSheet.getCell('A1');
-    titleCell.value = 'SANGLI MIRAJ KUPWAD MUNICIPAL CORPORATION - FIELD ATTENDANCE REPORT';
+    titleCell.value =
+      filters.subjectType === 'SUPERVISOR'
+        ? 'SANGLI MIRAJ KUPWAD MUNICIPAL CORPORATION - SUPERVISOR ATTENDANCE REPORT'
+        : 'SANGLI MIRAJ KUPWAD MUNICIPAL CORPORATION - FIELD ATTENDANCE REPORT';
     titleCell.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FFFFFFFF' } };
     titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F3F6E' } };
     titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
@@ -218,49 +234,51 @@ export class ReportService {
       { width: 18 },
     ];
 
-    // Sheet 2: Geofence Violations
-    const violSheet = workbook.addWorksheet('Geofence Violations');
-    violSheet.mergeCells('A1:G1');
-    const vTitle = violSheet.getCell('A1');
-    vTitle.value = 'SMKC WARD GEOFENCE BREACH & RESOLUTION AUDIT LOG';
-    vTitle.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FFFFFFFF' } };
-    vTitle.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF991B1B' } };
-    vTitle.alignment = { horizontal: 'center', vertical: 'middle' };
-    violSheet.getRow(1).height = 28;
+    // Sheet 2: Geofence Violations (omitted for Supervisor-only reports)
+    if (includeViolationsSheet) {
+      const violSheet = workbook.addWorksheet('Geofence Violations');
+      violSheet.mergeCells('A1:G1');
+      const vTitle = violSheet.getCell('A1');
+      vTitle.value = 'SMKC WARD GEOFENCE BREACH & RESOLUTION AUDIT LOG';
+      vTitle.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FFFFFFFF' } };
+      vTitle.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF991B1B' } };
+      vTitle.alignment = { horizontal: 'center', vertical: 'middle' };
+      violSheet.getRow(1).height = 28;
 
-    violSheet.getRow(2).values = [
-      'Event Timestamp',
-      'Employee Code',
-      'Employee Name',
-      'Ward',
-      'Event Type',
-      'Resolution Status',
-      'Supervisor Review Notes',
-    ];
-    violSheet.getRow(2).font = { name: 'Arial', size: 10, bold: true };
-    violSheet.getRow(2).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE5E7EB' } };
+      violSheet.getRow(2).values = [
+        'Event Timestamp',
+        'Employee Code',
+        'Employee Name',
+        'Ward',
+        'Event Type',
+        'Resolution Status',
+        'Supervisor Review Notes',
+      ];
+      violSheet.getRow(2).font = { name: 'Arial', size: 10, bold: true };
+      violSheet.getRow(2).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE5E7EB' } };
 
-    for (const v of violations) {
-      violSheet.addRow([
-        v.event_timestamp,
-        v.employee_code || '',
-        v.employee_name || '',
-        `Ward ${v.ward_number || ''}`,
-        v.event_type,
-        v.resolved === 1 ? 'RESOLVED / AUTHORIZED' : 'PENDING SUPERVISOR REVIEW',
-        v.review_notes || 'Pending Review',
-      ]);
+      for (const v of violations) {
+        violSheet.addRow([
+          v.event_timestamp,
+          v.employee_code || '',
+          v.employee_name || '',
+          `Ward ${v.ward_number || ''}`,
+          v.event_type,
+          v.resolved === 1 ? 'RESOLVED / AUTHORIZED' : 'PENDING SUPERVISOR REVIEW',
+          v.review_notes || 'Pending Review',
+        ]);
+      }
+
+      violSheet.columns = [
+        { width: 24 },
+        { width: 18 },
+        { width: 24 },
+        { width: 14 },
+        { width: 20 },
+        { width: 26 },
+        { width: 40 },
+      ];
     }
-
-    violSheet.columns = [
-      { width: 24 },
-      { width: 18 },
-      { width: 24 },
-      { width: 14 },
-      { width: 20 },
-      { width: 26 },
-      { width: 40 },
-    ];
 
     const buffer = await workbook.xlsx.writeBuffer();
     return Buffer.from(buffer);

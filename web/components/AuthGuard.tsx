@@ -15,16 +15,34 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
 
-  const isPublicRoute = pathname === '/login' || pathname === '/';
+  const isPublicRoute = pathname === '/login' || pathname === '/' || pathname === '/feedback';
+  const isSuperAdmin = hasRole('SUPER_ADMIN');
+  const isRestrictedSupervisor =
+    hasRole('SUPERVISOR') &&
+    !hasRole('SUPER_ADMIN', 'ADMIN', 'DEPARTMENT_OFFICER');
+  const isRoleBlockedRoute =
+    (isRestrictedSupervisor &&
+      (pathname.startsWith('/wards') || pathname.startsWith('/departments'))) ||
+    (isSuperAdmin && pathname.startsWith('/work-photos'));
 
   useEffect(() => {
     if (!loading && !isPublicRoute && !user) {
       router.replace('/login');
+    } else if (!loading && user && isRoleBlockedRoute) {
+      router.replace('/dashboard');
     }
-  }, [loading, isPublicRoute, user, router]);
+  }, [loading, isPublicRoute, user, isRoleBlockedRoute, router]);
 
   if (isPublicRoute) {
-    return <>{children}</>;
+    if (isRoleBlockedRoute) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-white text-slate-700 text-sm font-medium">
+        Redirecting to dashboard...
+      </div>
+    );
+  }
+
+  return <>{children}</>;
   }
 
   if (loading) {
@@ -82,12 +100,20 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => logout()}
-            className="w-full py-2.5 px-4 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-sm font-bold flex items-center justify-center gap-2"
+            className="w-full py-2.5 px-4 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-bold flex items-center justify-center gap-2"
           >
             <LogOut className="w-4 h-4" />
             <span>{t('signOut')}</span>
           </button>
         </div>
+      </div>
+    );
+  }
+
+  if (isRoleBlockedRoute) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-white text-slate-700 text-sm font-medium">
+        Redirecting to dashboard...
       </div>
     );
   }

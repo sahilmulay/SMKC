@@ -16,29 +16,42 @@ import {
   Menu,
   X,
   Camera,
+  MessageSquareWarning,
 } from 'lucide-react';
 import { useAuth } from '@/lib/authContext';
 import { AppLang, LANGUAGE_LABELS, useLanguage } from '@/lib/i18n';
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { user, logout } = useAuth();
+  const { user, logout, hasRole } = useAuth();
   const { lang, setLang, t } = useLanguage();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const navItems = [
-    { label: t('navOverview'), href: '/dashboard', icon: LayoutDashboard },
-    { label: t('navTracking'), href: '/tracking', icon: MapPin },
-    { label: 'Work Photos', href: '/work-photos', icon: Camera },
-    { label: t('navEmployees'), href: '/employees', icon: Users },
-    { label: t('navWards'), href: '/wards', icon: Layers },
-    { label: t('navBreaches'), href: '/geofence-events', icon: ShieldAlert },
-    { label: t('navReports'), href: '/reports', icon: FileSpreadsheet },
-    { label: t('navDepartments'), href: '/departments', icon: Building2 },
-    { label: t('navSettings'), href: '/settings', icon: Settings },
+  const isSuperAdmin = hasRole('SUPER_ADMIN');
+  const isRestrictedSupervisor =
+    hasRole('SUPERVISOR') &&
+    !hasRole('SUPER_ADMIN', 'ADMIN', 'DEPARTMENT_OFFICER');
+
+  const allNavItems = [
+    { label: t('navOverview'), href: '/dashboard', icon: LayoutDashboard, supervisorHidden: false, superAdminHidden: false },
+    { label: t('navTracking'), href: '/tracking', icon: MapPin, supervisorHidden: false, superAdminHidden: false },
+    { label: 'Work Photos', href: '/work-photos', icon: Camera, supervisorHidden: false, superAdminHidden: true },
+    { label: t('navEmployees'), href: '/employees', icon: Users, supervisorHidden: false, superAdminHidden: false },
+    { label: t('navWards'), href: '/wards', icon: Layers, supervisorHidden: true, superAdminHidden: false },
+    { label: t('navBreaches'), href: '/geofence-events', icon: ShieldAlert, supervisorHidden: false, superAdminHidden: false },
+    { label: t('navReports'), href: '/reports', icon: FileSpreadsheet, supervisorHidden: false, superAdminHidden: false },
+    { label: t('navComplaints'), href: '/complaints', icon: MessageSquareWarning, supervisorHidden: false, superAdminHidden: false },
+    { label: t('navDepartments'), href: '/departments', icon: Building2, supervisorHidden: true, superAdminHidden: false },
+    { label: t('navSettings'), href: '/settings', icon: Settings, supervisorHidden: false, superAdminHidden: false },
   ];
 
-  if (pathname === '/login' || pathname === '/') return null;
+  const navItems = allNavItems.filter((item) => {
+    if (isRestrictedSupervisor && item.supervisorHidden) return false;
+    if (isSuperAdmin && item.superAdminHidden) return false;
+    return true;
+  });
+
+  if (pathname === '/login' || pathname === '/' || pathname === '/feedback') return null;
 
   const sidebarContent = (
     <div className="flex flex-col h-full bg-white text-slate-900 border-r border-slate-200 w-64">
@@ -119,9 +132,10 @@ export function Sidebar() {
             onClick={() => logout()}
             title={t('signOut')}
             aria-label={t('signOut')}
-            className="p-2 rounded-md border border-slate-300 bg-white hover:bg-red-50 text-slate-700 hover:text-red-700 transition shrink-0"
+            className="flex items-center gap-1.5 px-2.5 py-2 rounded-md border border-red-700 bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition shrink-0"
           >
             <LogOut className="w-4 h-4" />
+            <span>{t('signOut')}</span>
           </button>
         </div>
       )}
@@ -160,7 +174,7 @@ export function Sidebar() {
             <button
               type="button"
               onClick={() => logout()}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded border border-slate-300 text-xs font-semibold text-slate-800 hover:bg-red-50 hover:text-red-700"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded border border-red-700 bg-red-600 hover:bg-red-700 text-xs font-bold text-white transition"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>{t('signOut')}</span>

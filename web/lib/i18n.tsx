@@ -22,6 +22,7 @@ const TRANSLATIONS: Record<AppLang, Dict> = {
     navWards: 'Municipal Wards',
     navBreaches: 'Geofence Breaches',
     navReports: 'Official Reports',
+    navComplaints: 'Citizen Reviews & Complaints',
     navDepartments: 'Departments',
     navSettings: 'Settings',
     signOut: 'Sign Out',
@@ -117,6 +118,7 @@ const TRANSLATIONS: Record<AppLang, Dict> = {
     navWards: 'महानगरपालिका प्रभाग',
     navBreaches: 'जिओफेन्स नोंदी',
     navReports: 'अधिकृत अहवाल',
+    navComplaints: 'नागरिक अभिप्राय व तक्रारी',
     navDepartments: 'विभाग',
     navSettings: 'सेटिंग्ज',
     signOut: 'बाहेर पडा',
@@ -212,6 +214,7 @@ const TRANSLATIONS: Record<AppLang, Dict> = {
     navWards: 'ಪಾಲಿಕೆ ವಾರ್ಡ್‌ಗಳು',
     navBreaches: 'ಜಿಯೋಫೆನ್ಸ್ ಘಟನೆಗಳು',
     navReports: 'ಅಧಿಕೃತ ವರದಿಗಳು',
+    navComplaints: 'ನಾಗರಿಕ ವಿಮರ್ಶೆಗಳು ಮತ್ತು ದೂರುಗಳು',
     navDepartments: 'ವಿಭಾಗಗಳು',
     navSettings: 'ಸೆಟ್ಟಿಂಗ್‌ಗಳು',
     signOut: 'ಲಾಗ್ ಔಟ್',
@@ -328,7 +331,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     try {
-      const savedUser = localStorage.getItem('smkc_user');
+      const savedUser = sessionStorage.getItem('smkc_user');
       const uid = savedUser ? JSON.parse(savedUser)?.id : undefined;
       loadUserLang(uid);
     } catch {
@@ -344,7 +347,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
         localStorage.setItem(`smkc_lang_${userId}`, newLang);
       } else {
         try {
-          const savedUser = localStorage.getItem('smkc_user');
+          const savedUser = sessionStorage.getItem('smkc_user');
           const uid = savedUser ? JSON.parse(savedUser)?.id : undefined;
           if (uid) localStorage.setItem(`smkc_lang_${uid}`, newLang);
         } catch {}

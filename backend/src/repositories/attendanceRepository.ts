@@ -292,6 +292,7 @@ export class AttendanceRepository {
     departmentId?: string;
     startDate?: string;
     endDate?: string;
+    subjectType?: 'SUPERVISOR' | 'EMPLOYEE' | 'ALL';
   }): Promise<AttendanceRecord[]> {
     let sql = `
       SELECT 
@@ -345,6 +346,17 @@ export class AttendanceRepository {
     if (filters.endDate) {
       sql += ` AND a.attendance_date <= $${pIdx++}`;
       params.push(filters.endDate);
+    }
+    if (filters.subjectType === 'SUPERVISOR') {
+      sql += ` AND EXISTS (
+        SELECT 1 FROM user_roles ur JOIN roles r ON ur.role_id = r.id
+        WHERE ur.user_id = e.user_id AND r.name = 'SUPERVISOR'
+      )`;
+    } else if (filters.subjectType === 'EMPLOYEE') {
+      sql += ` AND NOT EXISTS (
+        SELECT 1 FROM user_roles ur JOIN roles r ON ur.role_id = r.id
+        WHERE ur.user_id = e.user_id AND r.name = 'SUPERVISOR'
+      )`;
     }
 
     sql += ' ORDER BY a.attendance_date DESC, a.check_in_time DESC';

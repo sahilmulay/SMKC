@@ -1,7 +1,8 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { reportService, ReportFilters } from '../services/reportService';
 import { attendanceService } from '../services/attendanceService';
-import { authenticate, requireRoles, resolveSupervisorScope, assertSupervisorEmployeeAccess } from '../middleware/auth';
+import { authenticate, requireRoles, resolveSupervisorScope, assertSupervisorEmployeeAccess, isRestrictedSupervisor } from '../middleware/auth';
+import { AppError } from '../utils/errors';
 
 const router = Router();
 
@@ -9,6 +10,12 @@ router.use(authenticate);
 
 async function extractScopedFilters(req: Request): Promise<ReportFilters> {
   const sanitize = (val: any) => (!val || val === 'undefined' || val === 'null' || val === '' ? undefined : String(val));
+  const startDate = sanitize(req.query.startDate);
+  const endDate = sanitize(req.query.endDate);
+  if (startDate && endDate && endDate < startDate) {
+    throw AppError.badRequest('End date cannot be earlier than start date', 'INVALID_DATE_RANGE');
+  }
+
   const wardId = sanitize(req.query.wardId);
   const employeeId = sanitize(req.query.employeeId);
 
@@ -17,13 +24,28 @@ async function extractScopedFilters(req: Request): Promise<ReportFilters> {
   }
   const wardIds = await resolveSupervisorScope(req.user!, wardId);
 
+  const requestedSubject = sanitize(req.query.subjectType)?.toUpperCase();
+  const isSuperAdminOnly = req.user!.roles.includes('SUPER_ADMIN');
+  let subjectType: 'SUPERVISOR' | 'EMPLOYEE' | 'ALL' | undefined;
+
+  if (isSuperAdminOnly) {
+    // Super Admin sees ONLY supervisor attendance in reports
+    subjectType = 'SUPERVISOR';
+  } else if (isRestrictedSupervisor(req.user!)) {
+    // Supervisors see ONLY field employee attendance in their assigned ward(s)
+    subjectType = 'EMPLOYEE';
+  } else if (requestedSubject === 'SUPERVISOR' || requestedSubject === 'EMPLOYEE' || requestedSubject === 'ALL') {
+    subjectType = requestedSubject;
+  }
+
   return {
-    startDate: sanitize(req.query.startDate),
-    endDate: sanitize(req.query.endDate),
+    startDate,
+    endDate,
     wardId,
     wardIds: wardIds ?? undefined,
     departmentId: sanitize(req.query.departmentId),
     employeeId,
+    subjectType,
   };
 }
 
@@ -99,7 +121,7 @@ router.get(
  */
 router.get(
   '/violations/pdf',
-  requireRoles('SUPER_ADMIN', 'ADMIN', 'DEPARTMENT_OFFICER', 'SUPERVISOR'),
+  requireRoles('ADMIN', 'DEPARTMENT_OFFICER', 'SUPERVISOR'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const filters = await extractScopedFilters(req);

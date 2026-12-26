@@ -18,6 +18,7 @@ import geofenceRoutes from './routes/geofenceRoutes';
 import configRoutes from './routes/configRoutes';
 import reportRoutes from './routes/reportRoutes';
 import taskRoutes from './routes/taskRoutes';
+import complaintRoutes from './routes/complaintRoutes';
 import downloadRoutes from './routes/downloadRoutes';
 
 export const app: Express = express();
@@ -83,6 +84,7 @@ app.use(`${config.apiPrefix}/geofence`, geofenceRoutes);
 app.use(`${config.apiPrefix}/config`, configRoutes);
 app.use(`${config.apiPrefix}/reports`, reportRoutes);
 app.use(`${config.apiPrefix}/tasks`, taskRoutes);
+app.use(`${config.apiPrefix}/complaints`, complaintRoutes);
 
 // Development-only APK download page (never mounted in production)
 if (!config.isProduction && (config.env === 'development' || config.env === 'test')) {

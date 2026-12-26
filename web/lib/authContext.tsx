@@ -29,8 +29,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const restore = async () => {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('smkc_access_token') : null;
-      const savedUser = typeof window !== 'undefined' ? localStorage.getItem('smkc_user') : null;
+      const token = typeof window !== 'undefined' ? sessionStorage.getItem('smkc_access_token') : null;
+      const savedUser = typeof window !== 'undefined' ? sessionStorage.getItem('smkc_user') : null;
       if (!token) {
         api.clearTokens();
         setLoading(false);
@@ -47,11 +47,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       try {
         const me = await api.auth.getMe();
-        localStorage.setItem('smkc_user', JSON.stringify(me));
+        sessionStorage.setItem('smkc_user', JSON.stringify(me));
         setUser(me);
         loadUserLang(me?.id);
       } catch {
-        if (!localStorage.getItem('smkc_access_token')) {
+        if (!sessionStorage.getItem('smkc_access_token')) {
           setUser(null);
         }
       } finally {

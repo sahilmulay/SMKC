@@ -45,7 +45,7 @@ function AuthTaskImage({
   useEffect(() => {
     let active = true;
     let createdUrl: string | null = null;
-    const token = typeof window !== 'undefined' ? localStorage.getItem('smkc_access_token') : null;
+    const token = typeof window !== 'undefined' ? sessionStorage.getItem('smkc_access_token') : null;
 
     fetch(src, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},

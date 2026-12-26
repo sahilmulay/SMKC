@@ -12,6 +12,72 @@ body {
   background: rgb(var(--background-rgb));
 }
 
+/* Global Dark Theme overrides (toggled from Settings -> Theme) */
+html.dark body,
+html.dark main {
+  background-color: #0f172a !important;
+  color: #f1f5f9 !important;
+}
+
+html.dark .bg-white {
+  background-color: #1e293b !important;
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/40 {
+  background-color: #0f172a !important;
+}
+
+html.dark .bg-slate-100,
+html.dark .bg-slate-100\/75 {
+  background-color: #334155 !important;
+}
+
+html.dark .text-slate-900,
+html.dark .text-slate-800 {
+  color: #f8fafc !important;
+}
+
+html.dark .text-slate-700,
+html.dark .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .text-slate-500,
+html.dark .text-slate-400 {
+  color: #94a3b8 !important;
+}
+
+html.dark .border-slate-200,
+html.dark .border-slate-300,
+html.dark .border-slate-100 {
+  border-color: #334155 !important;
+}
+
+html.dark input,
+html.dark select,
+html.dark textarea {
+  background-color: #0f172a !important;
+  color: #f1f5f9 !important;
+  border-color: #475569 !important;
+}
+
+html.dark aside > div {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+}
+
+html.dark table tr:hover {
+  background-color: #273549 !important;
+}
+
+/* Compact Mode spacing */
+html.compact-mode table td,
+html.compact-mode table th {
+  padding-top: 0.4rem !important;
+  padding-bottom: 0.4rem !important;
+}
+
 /* Custom Leaflet Styling */
 .leaflet-container {
   width: 100%;
