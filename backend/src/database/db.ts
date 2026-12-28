@@ -20,16 +20,24 @@ class PostgresAdapter implements IDatabaseConnection {
   private pool: Pool;
 
   constructor() {
-    this.pool = new Pool({
-      host: config.db.host,
-      port: config.db.port,
-      user: config.db.user,
-      password: config.db.password,
-      database: config.db.name,
-      ssl: config.db.ssl ? { rejectUnauthorized: false } : false,
-      max: 20,
-      idleTimeoutMillis: 30000,
-    });
+    const sslConfig = config.db.ssl ? { rejectUnauthorized: false } : false;
+    this.pool = config.db.url
+      ? new Pool({
+          connectionString: config.db.url,
+          ssl: sslConfig,
+          max: 20,
+          idleTimeoutMillis: 30000,
+        })
+      : new Pool({
+          host: config.db.host,
+          port: config.db.port,
+          user: config.db.user,
+          password: config.db.password,
+          database: config.db.name,
+          ssl: sslConfig,
+          max: 20,
+          idleTimeoutMillis: 30000,
+        });
   }
 
   async query<T = any>(sql: string, params: any[] = []): Promise<T[]> {

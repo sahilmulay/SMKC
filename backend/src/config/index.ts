@@ -18,7 +18,7 @@ if (isProduction) {
   if (!process.env.JWT_REFRESH_SECRET || process.env.JWT_REFRESH_SECRET === defaultRefreshSecret) {
     throw new Error('SECURITY VIOLATION: Production environment requires an explicit, non-default JWT_REFRESH_SECRET');
   }
-  if (process.env.DB_PASSWORD === defaultDbPassword) {
+  if (!process.env.DATABASE_URL && process.env.DB_PASSWORD === defaultDbPassword) {
     throw new Error('SECURITY VIOLATION: Production environment requires an explicit, non-default DB_PASSWORD');
   }
 }
@@ -26,13 +26,14 @@ if (isProduction) {
 export const config = {
   env,
   isProduction,
-  host: process.env.HOST || '127.0.0.1',
+  host: process.env.HOST || (isProduction || process.env.PORT ? '0.0.0.0' : '127.0.0.1'),
   port: parseInt(process.env.PORT || '5001', 10),
   apiPrefix: process.env.API_PREFIX || '/api/v1',
   corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:3000,http://localhost:8080').split(','),
 
   db: {
-    driver: (process.env.DB_DRIVER || 'sqlite') as 'postgres' | 'sqlite',
+    driver: (process.env.DB_DRIVER || (process.env.DATABASE_URL ? 'postgres' : 'sqlite')) as 'postgres' | 'sqlite',
+    url: process.env.DATABASE_URL || '',
     host: process.env.DB_HOST || 'localhost',
     port: parseInt(process.env.DB_PORT || '5432', 10),
     user: process.env.DB_USER || 'smkc_user',
