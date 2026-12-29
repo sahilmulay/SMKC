@@ -1,10 +1,10 @@
 export const Colors = {
-  primary: '#0F3D5E',
-  primaryPressed: '#0A2B43',
-  primaryTint: '#EAF1F6',
+  primary: '#166534',
+  primaryPressed: '#14532D',
+  primaryTint: '#ECF6F0',
   accent: '#146C78',
 
-  canvas: '#F4F5F7',
+  canvas: '#EEF5F0',
   surface: '#FFFFFF',
   surfaceSubtle: '#F8F9FB',
   border: '#E2E6EC',

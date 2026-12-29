@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Modal,
   ScrollView,
   StyleSheet,
@@ -90,15 +91,14 @@ export function LoginScreen() {
         />
 
         {/* Institutional Brand Header */}
-        <View style={styles.brandRow}>
-          <View style={styles.brandMark}>
-            <View style={styles.pinHead} />
-            <View style={styles.pinDot} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.brandTitle}>{t(language, 'appTitle')}</Text>
-            <Text style={styles.brandSub}>{t(language, 'municipality')}</Text>
-          </View>
+        <View style={styles.brandHeader}>
+          <Image
+            source={require('../../assets/icon.png')}
+            style={styles.crestImage}
+            resizeMode="contain"
+          />
+          <Text style={styles.brandTitle}>{t(language, 'appTitle')}</Text>
+          <Text style={styles.brandSub}>{t(language, 'municipality')}</Text>
         </View>
 
         {!isServerSet && (
@@ -229,34 +229,16 @@ export function LoginScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.canvas },
   scroll: { padding: 20, paddingBottom: 36 },
-  brandRow: {
-    flexDirection: 'row',
+  brandHeader: {
     alignItems: 'center',
-    marginTop: 24,
+    marginTop: 20,
     marginBottom: 20,
-    gap: 14,
   },
-  brandMark: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pinHead: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    borderWidth: 2.2,
-    borderColor: '#FFFFFF',
-  },
-  pinDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
-    backgroundColor: '#FFFFFF',
-    position: 'absolute',
+  crestImage: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    marginBottom: 12,
   },
   brandTitle: {
     fontSize: 22,
