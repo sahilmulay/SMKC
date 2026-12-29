@@ -202,14 +202,6 @@ export default function ComplaintsPage() {
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setShowAdd(true)}
-            className="flex items-center gap-1.5 px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-bold"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add Review / Complaint</span>
-          </button>
         </div>
       </div>
 
@@ -221,7 +213,7 @@ export default function ComplaintsPage() {
       )}
 
       {/* Clickable Summary Metric Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <button
           type="button"
           onClick={() => setActiveCardModal('ALL')}
@@ -258,12 +250,6 @@ export default function ComplaintsPage() {
           <p className="text-2xl font-extrabold text-emerald-900 mt-1">{resolvedList.length}</p>
           <span className="text-[10px] font-semibold text-emerald-700">View details →</span>
         </button>
-        <div className="p-4 rounded-lg border border-blue-200 bg-blue-50/40">
-          <p className="text-xs font-bold text-blue-700">Avg Rating</p>
-          <p className="text-2xl font-extrabold text-blue-900 mt-1 flex items-center gap-1">
-            {avgRating} <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-          </p>
-        </div>
       </div>
 
       {/* Filters */}

@@ -262,29 +262,7 @@ export default function ReportsPage() {
       )}
 
       {/* Filter Options */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-        <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">Report Type</label>
-          <select
-            value={effectiveSubjectType}
-            onChange={(e) => setSubjectType(e.target.value as 'SUPERVISOR' | 'EMPLOYEE' | 'ALL')}
-            disabled={isSuperAdmin || isRestrictedSupervisor}
-            className="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-sky-500 disabled:bg-slate-100 disabled:text-slate-600"
-          >
-            {isSuperAdmin ? (
-              <option value="SUPERVISOR">Supervisor Attendance</option>
-            ) : isRestrictedSupervisor ? (
-              <option value="EMPLOYEE">Employee Attendance (My Ward)</option>
-            ) : (
-              <>
-                <option value="ALL">All Staff Attendance</option>
-                <option value="SUPERVISOR">Supervisor Attendance</option>
-                <option value="EMPLOYEE">Employee Attendance</option>
-              </>
-            )}
-          </select>
-        </div>
-
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
         <div>
           <label className="block text-xs font-semibold text-slate-600 mb-1">Start Date</label>
           <input

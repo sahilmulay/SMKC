@@ -3,19 +3,10 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
 import { AppHeader } from '../components/AppHeader';
-import { NextStepGuidanceCard } from '../components/NextStepGuidanceCard';
-import { evaluateGuidance } from '../guidance/guidanceEngine';
 import { t } from '../i18n/translations';
 
 export function NonFieldRoleScreen() {
   const { user, language, logout } = useApp();
-
-  const decision = evaluateGuidance({
-    userId: user?.id,
-    userRole: 'nonFieldRole',
-    language,
-    screen: 'nonFieldRole',
-  });
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -28,8 +19,6 @@ export function NonFieldRoleScreen() {
             <Text style={styles.infoText}>{t(language, 'nonFieldBanner')}</Text>
           </View>
         </View>
-
-        <NextStepGuidanceCard decision={decision} showMuteControl={false} />
 
         <TouchableOpacity onPress={logout} style={styles.logoutBtn}>
           <Text style={styles.logoutText}>{t(language, 'logoutBtn')}</Text>

@@ -13,7 +13,12 @@ export function VoiceGuidanceCard({ contextKey }: { contextKey: VoiceContextKey 
   const [hasPlayedOnce, setHasPlayedOnce] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  const isSuperAdmin = hasRole('SUPER_ADMIN');
+  const hideVoiceForWebRoles = hasRole(
+    'SUPERVISOR',
+    'SUPER_ADMIN',
+    'ADMIN',
+    'DEPARTMENT_OFFICER'
+  );
   const entry = WEB_VOICE_MANIFEST[lang]?.[contextKey] || WEB_VOICE_MANIFEST.en[contextKey];
 
   const stopAudio = () => {
@@ -31,7 +36,7 @@ export function VoiceGuidanceCard({ contextKey }: { contextKey: VoiceContextKey 
     return () => stopAudio();
   }, [lang, contextKey]);
 
-  if (isSuperAdmin) {
+  if (hideVoiceForWebRoles) {
     return null;
   }
 
