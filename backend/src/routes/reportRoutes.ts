@@ -25,7 +25,8 @@ async function extractScopedFilters(req: Request): Promise<ReportFilters> {
   const wardIds = await resolveSupervisorScope(req.user!, wardId);
 
   const requestedSubject = sanitize(req.query.subjectType)?.toUpperCase();
-  const isSuperAdminOnly = req.user!.roles.includes('SUPER_ADMIN');
+  const isSuperAdminOnly =
+    req.user!.roles.includes('SUPER_ADMIN') || req.user!.roles.includes('ADMIN');
   let subjectType: 'SUPERVISOR' | 'EMPLOYEE' | 'ALL' | undefined;
 
   if (isSuperAdminOnly) {
@@ -121,7 +122,7 @@ router.get(
  */
 router.get(
   '/violations/pdf',
-  requireRoles('ADMIN', 'DEPARTMENT_OFFICER', 'SUPERVISOR'),
+  requireRoles('DEPARTMENT_OFFICER', 'SUPERVISOR'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const filters = await extractScopedFilters(req);

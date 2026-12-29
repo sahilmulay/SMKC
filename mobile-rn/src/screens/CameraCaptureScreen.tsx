@@ -12,8 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Location from 'expo-location';
 import { useApp } from '../context/AppContext';
-import { ApiError, apiClient } from '../api/client';
-import { offlineQueue } from '../storage/offlineQueue';
+import { apiClient } from '../api/client';
 import { evaluateGuidance, resolveGuidanceRole } from '../guidance/guidanceEngine';
 import { NextStepGuidanceCard } from '../components/NextStepGuidanceCard';
 import { NoticeStrip, SurfaceCard } from '../components/UiPrimitives';
@@ -26,7 +25,7 @@ interface Props {
 }
 
 export function CameraCaptureScreen({ isCheckIn, onClose }: Props) {
-  const { user, language, refreshAttendance, markJustCheckedIn, refreshPendingSyncCount } = useApp();
+  const { user, language, refreshAttendance, markJustCheckedIn } = useApp();
   const [camPermission, requestCamPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView | null>(null);
 
@@ -106,20 +105,6 @@ export function CameraCaptureScreen({ isCheckIn, onClose }: Props) {
       await refreshAttendance();
       onClose(true);
     } catch (err) {
-      if (err instanceof ApiError && (err.code === 'NETWORK_OFFLINE' || err.code === 'NETWORK_TIMEOUT')) {
-        await offlineQueue.enqueueAttendance({
-          isCheckIn,
-          photoUri,
-          latitude: coords.lat,
-          longitude: coords.lng,
-          accuracy: coords.acc,
-          isMock: coords.isMock,
-          deviceTimestamp,
-        });
-        await refreshPendingSyncCount();
-        onClose(true);
-        return;
-      }
       setSubmitError(err instanceof Error ? err.message : 'Upload failed.');
       setIsSubmitting(false);
     }

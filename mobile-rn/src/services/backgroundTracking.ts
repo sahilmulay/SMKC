@@ -1,93 +1,146 @@
-import * as TaskManager from 'expo-task-manager';
 import * as Location from 'expo-location';
-import { apiClient } from '../api/client';
+import * as TaskManager from 'expo-task-manager';
+import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
 import { offlineQueue } from '../storage/offlineQueue';
 import { secureStorage } from '../storage/secureStorage';
+import { AppConfig } from '../config/appConfig';
 
-export const BACKGROUND_GPS_TASK = 'SMKC_BACKGROUND_GPS_TASK';
-const TRACKING_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
+export const BACKGROUND_LOCATION_TASK = 'SMKC_BACKGROUND_LOCATION_TASK';
+export const TRACKING_INTERVAL_MS = 300_000; // 5 minutes
+export const TRACKING_DISTANCE_METERS = 50;
 
-// Must be registered at module top-level before app renders.
-TaskManager.defineTask(BACKGROUND_GPS_TASK, async ({ data, error }) => {
-  if (error || !data) return;
+export interface BackgroundTrackingResult {
+  started: boolean;
+  mode: 'background' | 'foreground_only';
+  reason?: string;
+}
 
-  const { locations } = data as { locations?: Location.LocationObject[] };
-  if (!locations || locations.length === 0) return;
+interface BackgroundTaskData {
+  locations?: Location.LocationObject[];
+}
 
-  for (const loc of locations) {
-    await offlineQueue.enqueueLocation({
-      latitude: loc.coords.latitude,
-      longitude: loc.coords.longitude,
-      accuracy: loc.coords.accuracy ?? 25,
-      speed: loc.coords.speed,
-      isMock: Boolean(loc.mocked),
-      deviceTimestamp: new Date(loc.timestamp || Date.now()).toISOString(),
-    });
-  }
+// Register background task at module top-level so headless wakeups can process locations.
+try {
+  if (!TaskManager.isTaskDefined(BACKGROUND_LOCATION_TASK)) {
+    TaskManager.defineTask<BackgroundTaskData>(
+      BACKGROUND_LOCATION_TASK,
+      async ({ data, error }) => {
+        if (error || !data?.locations?.length) return;
 
-  // Attempt immediate background sync if session token exists
-  const token = await secureStorage.getAccessToken();
-  if (!token) return;
+        try {
+          const [token, user, apiUrl] = await Promise.all([
+            secureStorage.getAccessToken(),
+            secureStorage.getUserJson(),
+            AppConfig.loadSavedBaseUrl(),
+          ]);
 
-  const batch = await offlineQueue.getQueuedLocations(50);
-  if (batch.length === 0) return;
+          const userId = typeof user?.id === 'string' ? user.id : '';
+          if (!token || !userId || !apiUrl) return;
 
-  try {
-    await apiClient.syncLocationBatch(
-      batch.map((p) => ({
-        latitude: p.latitude,
-        longitude: p.longitude,
-        accuracy: p.accuracy,
-        isMock: p.isMock,
-        timestamp: p.deviceTimestamp,
-      }))
+          for (const loc of data.locations) {
+            await offlineQueue.enqueueLocation({
+              userId,
+              latitude: loc.coords.latitude,
+              longitude: loc.coords.longitude,
+              accuracy: Math.max(0, loc.coords.accuracy ?? 20),
+              timestamp: new Date(loc.timestamp || Date.now()).toISOString(),
+            });
+          }
+
+          await offlineQueue.flushOfflineQueue(userId);
+        } catch {
+          // Keep points safely in SQLite queue if offline or transient failure.
+        }
+      }
     );
-    await offlineQueue.deleteLocations(
-      batch.map((p) => p.id).filter((id): id is number => typeof id === 'number')
-    );
-  } catch {
-    // Keep queued in SQLite; will retry on next 5-minute tick or foreground resume.
   }
-});
+} catch {
+  // TaskManager may be unavailable in Jest or web environments.
+}
 
-export async function startBackgroundTracking(): Promise<boolean> {
+export async function recordAndSyncLocation(
+  userId: string,
+  coords: { latitude: number; longitude: number; accuracy: number | null },
+  timestampMs?: number
+): Promise<{ syncedCount: number; pendingCount: number; failed: boolean }> {
+  await offlineQueue.enqueueLocation({
+    userId,
+    latitude: coords.latitude,
+    longitude: coords.longitude,
+    accuracy: Math.max(0, coords.accuracy ?? 20),
+    timestamp: new Date(timestampMs || Date.now()).toISOString(),
+  });
+  return offlineQueue.flushOfflineQueue(userId);
+}
+
+export async function startBackgroundTracking(options: {
+  notificationTitle: string;
+  notificationBody: string;
+}): Promise<BackgroundTrackingResult> {
   try {
     const fg = await Location.getForegroundPermissionsAsync();
-    if (fg.status !== 'granted') return false;
+    if (fg.status !== 'granted') {
+      return { started: false, mode: 'foreground_only', reason: 'FOREGROUND_PERMISSION_DENIED' };
+    }
 
-    const bg = await Location.requestBackgroundPermissionsAsync();
-    if (bg.status !== 'granted') return false;
+    if (Platform.OS === 'android') {
+      try {
+        await Notifications.requestPermissionsAsync();
+      } catch {
+        // Notification permission prompt is best-effort
+      }
+    }
 
-    const alreadyRunning = await Location.hasStartedLocationUpdatesAsync(BACKGROUND_GPS_TASK);
-    if (alreadyRunning) return true;
+    const bg = await Location.getBackgroundPermissionsAsync();
+    if (bg.status !== 'granted') {
+      return { started: false, mode: 'foreground_only', reason: 'BACKGROUND_PERMISSION_REQUIRED' };
+    }
 
-    await Location.startLocationUpdatesAsync(BACKGROUND_GPS_TASK, {
+    const alreadyRunning = await Location.hasStartedLocationUpdatesAsync(
+      BACKGROUND_LOCATION_TASK
+    ).catch(() => false);
+
+    if (alreadyRunning) {
+      return { started: true, mode: 'background' };
+    }
+
+    await Location.startLocationUpdatesAsync(BACKGROUND_LOCATION_TASK, {
       accuracy: Location.Accuracy.Balanced,
       timeInterval: TRACKING_INTERVAL_MS,
-      distanceInterval: 0,
+      distanceInterval: TRACKING_DISTANCE_METERS,
       deferredUpdatesInterval: TRACKING_INTERVAL_MS,
-      pausesUpdatesAutomatically: false,
       showsBackgroundLocationIndicator: true,
+      pausesUpdatesAutomatically: false,
       foregroundService: {
-        notificationTitle: 'SMKC GeoPresence Duty Active',
-        notificationBody: 'Recording 5-minute ward presence updates.',
-        notificationColor: '#0F3D5E',
+        notificationTitle: options.notificationTitle,
+        notificationBody: options.notificationBody,
+        notificationColor: '#1D4ED8',
       },
     });
-    return true;
-  } catch {
-    // Gracefully ignored in Expo Go where background tasks require a Dev/Release Build
-    return false;
+
+    return { started: true, mode: 'background' };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'BACKGROUND_TRACKING_UNAVAILABLE';
+    return { started: false, mode: 'foreground_only', reason: msg };
   }
 }
 
 export async function stopBackgroundTracking(): Promise<void> {
   try {
-    const running = await Location.hasStartedLocationUpdatesAsync(BACKGROUND_GPS_TASK);
-    if (running) {
-      await Location.stopLocationUpdatesAsync(BACKGROUND_GPS_TASK);
+    const isRunning = await Location.hasStartedLocationUpdatesAsync(
+      BACKGROUND_LOCATION_TASK
+    ).catch(() => false);
+    if (isRunning) {
+      await Location.stopLocationUpdatesAsync(BACKGROUND_LOCATION_TASK);
     }
   } catch {
-    // Ignore
+    // ignore teardown errors when task is not active
+  }
+
+  try {
+    await Notifications.dismissAllNotificationsAsync();
+  } catch {
+    // ignore
   }
 }

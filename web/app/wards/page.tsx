@@ -19,6 +19,7 @@ const MapComponent = dynamic(() => import('@/components/MapComponent'), {
 export default function WardsPage() {
   const { t } = useLanguage();
   const [wards, setWards] = useState<any[]>([]);
+  const [supervisors, setSupervisors] = useState<any[]>([]);
   const [datasets, setDatasets] = useState<any[]>([]);
   const [geoJsonData, setGeoJsonData] = useState<any>(null);
   const [boundaryStatus, setBoundaryStatus] = useState<string>('DRAFT_POSITION_UNVERIFIED');
@@ -35,12 +36,14 @@ export default function WardsPage() {
     try {
       setLoading(true);
       setError(null);
-      const [list, datasetList, geojsonRes] = await Promise.all([
+      const [list, datasetList, geojsonRes, empList] = await Promise.all([
         api.wards.list(),
         api.wards.listDatasets().catch(() => []),
         api.wards.getGeoJson().catch(() => null),
+        api.employees.list().catch(() => []),
       ]);
       setWards(list || []);
+      setSupervisors((empList || []).filter((e: any) => e.is_supervisor === 1));
       setDatasets(datasetList || []);
       if (geojsonRes) {
         setGeoJsonData(geojsonRes.geojson);
@@ -179,7 +182,7 @@ export default function WardsPage() {
                   className="w-full py-1.5 bg-slate-50 hover:bg-slate-100 text-sky-700 font-semibold border border-slate-200 rounded text-xs flex items-center justify-center gap-1.5 transition"
                 >
                   <Lock className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Inspect Immutable Geometry</span>
+                  <span>View Ward Supervisor &amp; Details</span>
                 </button>
               </div>
             </div>
@@ -201,6 +204,23 @@ export default function WardsPage() {
               <button onClick={() => setShowBoundaryModal(false)} className="text-slate-400 hover:text-slate-600">
                 <X className="w-5 h-5" />
               </button>
+            </div>
+
+            <div className="p-3 bg-blue-50 text-blue-900 border border-blue-200 rounded text-xs space-y-1.5">
+              <p className="font-bold">Assigned Ward Supervisor</p>
+              {supervisors.filter((s) => s.ward_id === selectedWard.id).length === 0 ? (
+                <p className="text-[11px] text-blue-800">No supervisor assigned to this ward.</p>
+              ) : (
+                supervisors
+                  .filter((s) => s.ward_id === selectedWard.id)
+                  .map((sup) => (
+                    <div key={sup.id} className="p-2 bg-white border border-blue-200 rounded text-[11px] space-y-0.5">
+                      <p className="font-bold text-slate-900">{sup.full_name} ({sup.employee_code})</p>
+                      <p className="text-slate-600">{sup.designation} • {sup.department_name}</p>
+                      <p className="text-slate-600">Phone: {sup.phone || '-'}</p>
+                    </div>
+                  ))
+              )}
             </div>
 
             <div className="p-3 bg-amber-50 text-amber-900 border border-amber-200 rounded text-xs flex items-start gap-2">

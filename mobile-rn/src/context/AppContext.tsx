@@ -57,9 +57,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isSyncingOffline, setIsSyncingOffline] = useState(false);
 
   const refreshPendingSyncCount = useCallback(async () => {
-    const count = await offlineQueue.getPendingCount();
+    const count = await offlineQueue.getPendingCount(user?.id);
     setPendingSyncCount(count);
-  }, []);
+  }, [user?.id]);
 
   const refreshAttendance = useCallback(async () => {
     setIsLoadingAttendance(true);
@@ -68,7 +68,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const today = await apiClient.getTodayAttendance();
       setAttendance(today);
       if (today.status === 'PRESENT_TRACKING') {
-        startBackgroundTracking().catch(() => undefined);
+        startBackgroundTracking({
+          notificationTitle: 'SMKC GeoPresence Duty Active',
+          notificationBody: 'Recording 5-minute ward presence updates.',
+        }).catch(() => undefined);
       } else {
         stopBackgroundTracking().catch(() => undefined);
       }
@@ -84,54 +87,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (isSyncingOffline) return;
     setIsSyncingOffline(true);
     try {
-      const queuedAtt = await offlineQueue.getQueuedAttendance();
-      for (const item of queuedAtt) {
-        try {
-          await apiClient.submitAttendancePhoto({
-            isCheckIn: item.isCheckIn,
-            photoUri: item.photoUri,
-            latitude: item.latitude,
-            longitude: item.longitude,
-            accuracy: item.accuracy,
-            isMock: item.isMock,
-            deviceTimestamp: item.deviceTimestamp,
-          });
-          if (typeof item.id === 'number') {
-            await offlineQueue.deleteAttendance(item.id);
-          }
-        } catch (err) {
-          if (err instanceof ApiError && err.code === 'NETWORK_OFFLINE') {
-            break;
-          }
-          // Drop non-retryable server rejections so queue doesn't block forever
-          if (typeof item.id === 'number') {
-            await offlineQueue.deleteAttendance(item.id);
-          }
-        }
-      }
-
-      const batch = await offlineQueue.getQueuedLocations(50);
-      if (batch.length > 0) {
-        await apiClient.syncLocationBatch(
-          batch.map((p) => ({
-            latitude: p.latitude,
-            longitude: p.longitude,
-            accuracy: p.accuracy,
-            isMock: p.isMock,
-            timestamp: p.deviceTimestamp,
-          }))
-        );
-        await offlineQueue.deleteLocations(
-          batch.map((p) => p.id).filter((id): id is number => typeof id === 'number')
-        );
-      }
+      await offlineQueue.flushOfflineQueue(user?.id);
     } catch {
       // Remain queued until connectivity improves
     } finally {
       await refreshPendingSyncCount();
       setIsSyncingOffline(false);
     }
-  }, [isSyncingOffline, refreshPendingSyncCount]);
+  }, [isSyncingOffline, refreshPendingSyncCount, user?.id]);
 
   useEffect(() => {
     (async () => {

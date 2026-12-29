@@ -6,6 +6,7 @@ import { employeeRepository } from '../repositories/employeeRepository';
 import { photoStorageService } from './photoStorageService';
 import { auditRepository } from '../repositories/auditRepository';
 import { evaluateGeofenceStatus, GeofenceStatus } from '../utils/geo';
+import { getIstDateString, evaluatePunctuality } from '../utils/istDate';
 import { config } from '../config';
 import { AppError } from '../utils/errors';
 
@@ -63,7 +64,8 @@ export class AttendanceService {
       );
     }
 
-    const todayDateStr = new Date().toISOString().split('T')[0];
+    const checkInTimestamp = validateDeviceTimestamp(params.deviceTimestamp);
+    const todayDateStr = getIstDateString(checkInTimestamp);
 
     // Idempotency check: if currently checked in (active shift), return it.
     // In non-production testing mode, allow starting a new shift after check-out.
@@ -96,7 +98,11 @@ export class AttendanceService {
     // Save selfie photograph
     const photo = await photoStorageService.savePhoto(params.photoBuffer, params.photoMimeType);
 
-    const checkInTimestamp = validateDeviceTimestamp(params.deviceTimestamp);
+    const punctuality = evaluatePunctuality(
+      checkInTimestamp,
+      config.tracking.shiftStartTime,
+      config.tracking.gracePeriodMinutes
+    );
 
     const attendance = await attendanceRepository.createCheckIn({
       employeeId: params.employeeId,
@@ -108,6 +114,10 @@ export class AttendanceService {
       accuracy: params.accuracy,
       checkInStatus,
       boundaryDatasetId: boundaryEval.dataset?.id || null,
+      shiftStartTime: punctuality.shiftStartTime,
+      gracePeriodMinutes: punctuality.gracePeriodMinutes,
+      punctualityStatus: punctuality.punctualityStatus,
+      lateMinutes: punctuality.lateMinutes,
       photo,
     });
 
@@ -154,7 +164,7 @@ export class AttendanceService {
     const employee = await employeeRepository.findById(params.employeeId);
     if (!employee) throw AppError.notFound('Employee profile not found');
 
-    const todayDateStr = new Date().toISOString().split('T')[0];
+    const todayDateStr = getIstDateString();
     const attendance = await attendanceRepository.findTodayAttendance(params.employeeId, todayDateStr);
 
     if (!attendance) {
@@ -220,7 +230,7 @@ export class AttendanceService {
     status: 'NOT_CHECKED_IN' | 'PRESENT_TRACKING' | 'CHECKED_OUT';
     attendance: AttendanceRecord | null;
   }> {
-    const todayDateStr = new Date().toISOString().split('T')[0];
+    const todayDateStr = getIstDateString();
     const attendance = await attendanceRepository.findTodayAttendance(employeeId, todayDateStr);
 
     if (!attendance) {

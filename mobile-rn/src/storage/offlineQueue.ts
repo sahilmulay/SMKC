@@ -1,183 +1,248 @@
-import * as SQLite from 'expo-sqlite';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { apiClient } from '../api/client';
 
-export interface QueuedLocationPoint {
-  id?: number;
+export interface QueuedLocationInput {
+  userId?: string;
   latitude: number;
   longitude: number;
   accuracy: number;
-  speed?: number | null;
-  isMock: boolean;
-  deviceTimestamp: string;
+  timestamp: string;
 }
 
-export interface QueuedAttendanceSubmission {
-  id?: number;
-  isCheckIn: boolean;
-  photoUri: string;
-  latitude: number;
-  longitude: number;
-  accuracy: number;
-  isMock: boolean;
-  deviceTimestamp: string;
+export interface QueuedLocation extends QueuedLocationInput {
+  id: string;
 }
 
-let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
+const DB_NAME = 'smkc_geopresence_queue.db';
+const FALLBACK_KEY = 'smkc_rn_offline_queue_fallback';
 
-async function getDb(): Promise<SQLite.SQLiteDatabase> {
+interface SQLiteDatabaseLike {
+  execAsync(source: string): Promise<void>;
+  runAsync(source: string, ...params: unknown[]): Promise<unknown>;
+  getAllAsync<T>(source: string, ...params: unknown[]): Promise<T[]>;
+  getFirstAsync<T>(source: string, ...params: unknown[]): Promise<T | null>;
+}
+
+let dbPromise: Promise<SQLiteDatabaseLike | null> | null = null;
+let flushingPromise: Promise<{ syncedCount: number; pendingCount: number; failed: boolean }> | null = null;
+
+function generateId(): string {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+async function getDb(): Promise<SQLiteDatabaseLike | null> {
   if (!dbPromise) {
     dbPromise = (async () => {
-      const db = await SQLite.openDatabaseAsync('smkc_geopresence_queue.db');
-      await db.execAsync(`
-        CREATE TABLE IF NOT EXISTS queued_locations (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          latitude REAL NOT NULL,
-          longitude REAL NOT NULL,
-          accuracy REAL NOT NULL,
-          speed REAL,
-          is_mock INTEGER NOT NULL DEFAULT 0,
-          device_timestamp TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS queued_attendance (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          is_check_in INTEGER NOT NULL,
-          photo_uri TEXT NOT NULL,
-          latitude REAL NOT NULL,
-          longitude REAL NOT NULL,
-          accuracy REAL NOT NULL,
-          is_mock INTEGER NOT NULL DEFAULT 0,
-          device_timestamp TEXT NOT NULL
-        );
-      `);
-      return db;
+      try {
+        const SQLite = require('expo-sqlite') as {
+          openDatabaseAsync?: (name: string) => Promise<SQLiteDatabaseLike>;
+        };
+        if (!SQLite?.openDatabaseAsync) return null;
+        const db = await SQLite.openDatabaseAsync(DB_NAME);
+        await db.execAsync(`
+          CREATE TABLE IF NOT EXISTS offline_location_queue (
+            id TEXT PRIMARY KEY NOT NULL,
+            user_id TEXT NOT NULL DEFAULT '',
+            latitude REAL NOT NULL,
+            longitude REAL NOT NULL,
+            accuracy REAL NOT NULL,
+            timestamp TEXT NOT NULL,
+            created_at TEXT NOT NULL
+          );
+        `);
+        return db;
+      } catch {
+        return null;
+      }
     })();
   }
   return dbPromise;
 }
 
+async function readFallbackQueue(): Promise<QueuedLocation[]> {
+  try {
+    const raw = await AsyncStorage.getItem(FALLBACK_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeFallbackQueue(items: QueuedLocation[]): Promise<void> {
+  try {
+    await AsyncStorage.setItem(FALLBACK_KEY, JSON.stringify(items));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export const offlineQueue = {
-  async enqueueLocation(point: QueuedLocationPoint): Promise<void> {
-    try {
-      const db = await getDb();
+  async enqueueLocation(input: QueuedLocationInput): Promise<void> {
+    const id = generateId();
+    const userId = input.userId || '';
+    const db = await getDb();
+
+    if (db) {
       await db.runAsync(
-        `INSERT INTO queued_locations (latitude, longitude, accuracy, speed, is_mock, device_timestamp)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        point.latitude,
-        point.longitude,
-        point.accuracy,
-        point.speed ?? null,
-        point.isMock ? 1 : 0,
-        point.deviceTimestamp
-      );
-    } catch {
-      // Ignore if SQLite unavailable in test environment
-    }
-  },
-
-  async getQueuedLocations(limit = 50): Promise<QueuedLocationPoint[]> {
-    try {
-      const db = await getDb();
-      const rows = await db.getAllAsync<{
-        id: number;
-        latitude: number;
-        longitude: number;
-        accuracy: number;
-        speed: number | null;
-        is_mock: number;
-        device_timestamp: string;
-      }>(`SELECT * FROM queued_locations ORDER BY id ASC LIMIT ?`, limit);
-      return rows.map((r) => ({
-        id: r.id,
-        latitude: r.latitude,
-        longitude: r.longitude,
-        accuracy: r.accuracy,
-        speed: r.speed,
-        isMock: r.is_mock === 1,
-        deviceTimestamp: r.device_timestamp,
-      }));
-    } catch {
-      return [];
-    }
-  },
-
-  async deleteLocations(ids: number[]): Promise<void> {
-    if (ids.length === 0) return;
-    try {
-      const db = await getDb();
-      const placeholders = ids.map(() => '?').join(',');
-      await db.runAsync(`DELETE FROM queued_locations WHERE id IN (${placeholders})`, ...ids);
-    } catch {
-      // Ignore
-    }
-  },
-
-  async enqueueAttendance(item: QueuedAttendanceSubmission): Promise<void> {
-    try {
-      const db = await getDb();
-      await db.runAsync(
-        `INSERT INTO queued_attendance (is_check_in, photo_uri, latitude, longitude, accuracy, is_mock, device_timestamp)
+        `INSERT INTO offline_location_queue (id, user_id, latitude, longitude, accuracy, timestamp, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        item.isCheckIn ? 1 : 0,
-        item.photoUri,
-        item.latitude,
-        item.longitude,
-        item.accuracy,
-        item.isMock ? 1 : 0,
-        item.deviceTimestamp
+        id,
+        userId,
+        input.latitude,
+        input.longitude,
+        Math.max(0, input.accuracy),
+        input.timestamp,
+        new Date().toISOString()
       );
-    } catch {
-      // Ignore
+      return;
     }
+
+    const items = await readFallbackQueue();
+    items.push({ ...input, userId, id });
+    await writeFallbackQueue(items);
   },
 
-  async getQueuedAttendance(): Promise<QueuedAttendanceSubmission[]> {
-    try {
-      const db = await getDb();
-      const rows = await db.getAllAsync<{
-        id: number;
-        is_check_in: number;
-        photo_uri: string;
-        latitude: number;
-        longitude: number;
-        accuracy: number;
-        is_mock: number;
-        device_timestamp: string;
-      }>(`SELECT * FROM queued_attendance ORDER BY id ASC`);
+  async getPendingCount(userId?: string): Promise<number> {
+    const db = await getDb();
+    if (db) {
+      if (userId) {
+        const row = await db.getFirstAsync<{ cnt: number }>(
+          'SELECT COUNT(*) as cnt FROM offline_location_queue WHERE user_id = ? OR user_id = ?',
+          userId,
+          ''
+        );
+        return Number(row?.cnt ?? 0);
+      }
+      const row = await db.getFirstAsync<{ cnt: number }>(
+        'SELECT COUNT(*) as cnt FROM offline_location_queue'
+      );
+      return Number(row?.cnt ?? 0);
+    }
+
+    const items = await readFallbackQueue();
+    if (!userId) return items.length;
+    return items.filter((item) => !item.userId || item.userId === userId).length;
+  },
+
+  async getPendingLocations(limit = 50, userId?: string): Promise<QueuedLocation[]> {
+    const db = await getDb();
+    if (db) {
+      const rows = userId
+        ? await db.getAllAsync<{
+            id: string;
+            user_id: string;
+            latitude: number;
+            longitude: number;
+            accuracy: number;
+            timestamp: string;
+          }>(
+            `SELECT id, user_id, latitude, longitude, accuracy, timestamp
+             FROM offline_location_queue
+             WHERE user_id = ? OR user_id = ?
+             ORDER BY timestamp ASC
+             LIMIT ?`,
+            userId,
+            '',
+            limit
+          )
+        : await db.getAllAsync<{
+            id: string;
+            user_id: string;
+            latitude: number;
+            longitude: number;
+            accuracy: number;
+            timestamp: string;
+          }>(
+            `SELECT id, user_id, latitude, longitude, accuracy, timestamp
+             FROM offline_location_queue
+             ORDER BY timestamp ASC
+             LIMIT ?`,
+            limit
+          );
       return rows.map((r) => ({
         id: r.id,
-        isCheckIn: r.is_check_in === 1,
-        photoUri: r.photo_uri,
+        userId: r.user_id,
         latitude: r.latitude,
         longitude: r.longitude,
         accuracy: r.accuracy,
-        isMock: r.is_mock === 1,
-        deviceTimestamp: r.device_timestamp,
+        timestamp: r.timestamp,
       }));
-    } catch {
-      return [];
     }
+
+    const items = await readFallbackQueue();
+    const filtered = userId
+      ? items.filter((item) => !item.userId || item.userId === userId)
+      : items;
+    return filtered.slice(0, limit);
   },
 
-  async deleteAttendance(id: number): Promise<void> {
-    try {
-      const db = await getDb();
-      await db.runAsync(`DELETE FROM queued_attendance WHERE id = ?`, id);
-    } catch {
-      // Ignore
+  async deleteLocations(ids: string[]): Promise<void> {
+    if (ids.length === 0) return;
+    const db = await getDb();
+    if (db) {
+      const placeholders = ids.map(() => '?').join(', ');
+      await db.runAsync(
+        `DELETE FROM offline_location_queue WHERE id IN (${placeholders})`,
+        ...ids
+      );
+      return;
     }
+
+    const idSet = new Set(ids);
+    const items = await readFallbackQueue();
+    await writeFallbackQueue(items.filter((item) => !idSet.has(item.id)));
   },
 
-  async getPendingCount(): Promise<number> {
+  async clearAll(): Promise<void> {
+    const db = await getDb();
+    if (db) {
+      await db.runAsync('DELETE FROM offline_location_queue');
+      return;
+    }
+    await writeFallbackQueue([]);
+  },
+
+  async flushOfflineQueue(
+    userId?: string
+  ): Promise<{ syncedCount: number; pendingCount: number; failed: boolean }> {
+    if (flushingPromise) return flushingPromise;
+
+    flushingPromise = (async () => {
+      let syncedCount = 0;
+      let failed = false;
+
+      try {
+        while (true) {
+          const batch = await offlineQueue.getPendingLocations(50, userId);
+          if (batch.length === 0) break;
+
+          await apiClient.sendLocationBatch(
+            batch.map((item) => ({
+              id: item.id,
+              latitude: item.latitude,
+              longitude: item.longitude,
+              accuracy: item.accuracy,
+              timestamp: item.timestamp,
+            }))
+          );
+
+          await offlineQueue.deleteLocations(batch.map((item) => item.id));
+          syncedCount += batch.length;
+        }
+      } catch {
+        failed = true;
+      }
+
+      const pendingCount = await offlineQueue.getPendingCount(userId);
+      return { syncedCount, pendingCount, failed };
+    })();
+
     try {
-      const db = await getDb();
-      const loc = await db.getFirstAsync<{ c: number }>(
-        `SELECT COUNT(*) AS c FROM queued_locations`
-      );
-      const att = await db.getFirstAsync<{ c: number }>(
-        `SELECT COUNT(*) AS c FROM queued_attendance`
-      );
-      return (loc?.c ?? 0) + (att?.c ?? 0);
-    } catch {
-      return 0;
+      return await flushingPromise;
+    } finally {
+      flushingPromise = null;
     }
   },
 };

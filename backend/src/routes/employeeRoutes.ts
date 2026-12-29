@@ -87,7 +87,7 @@ router.get(
  */
 router.post(
   '/',
-  requireRoles('SUPER_ADMIN', 'ADMIN'),
+  requireRoles('DEPARTMENT_OFFICER'),
   validate({ body: createEmployeeSchema }),
   async (req: Request, res: Response, next: NextFunction) => {
     try {

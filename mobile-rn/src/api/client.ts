@@ -258,4 +258,18 @@ export const apiClient = {
   async getLiveTracking(): Promise<Record<string, unknown>[]> {
     return request('/tracking/live');
   },
+
+  async sendLocationBatch(
+    locations: Array<{
+      latitude: number;
+      longitude: number;
+      accuracy: number;
+      timestamp: string;
+    }>
+  ): Promise<{ ingestedCount?: number }> {
+    return request('/tracking/locations/batch', {
+      method: 'POST',
+      body: JSON.stringify({ locations }),
+    });
+  },
 };
