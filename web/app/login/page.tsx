@@ -62,9 +62,11 @@ export default function LoginPage() {
 
         {/* Simple Municipal Header */}
         <div className="text-center space-y-1.5">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-lg bg-blue-700 text-white font-bold text-lg">
-            GP
-          </div>
+          <img
+            src="/smkc-logo.png"
+            alt="SMKC Logo"
+            className="w-16 h-16 mx-auto rounded-full object-contain"
+          />
           <h1 className="text-2xl font-bold text-slate-900">{t('brandTitle')}</h1>
           <p className="text-xs font-bold text-blue-800 uppercase">{t('brandSubtitle')}</p>
           <p className="text-xs text-slate-600">{t('loginSubtitle')}</p>

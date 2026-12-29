@@ -61,9 +61,11 @@ export function Sidebar() {
       {/* Simple Municipal Brand Header */}
       <div className="p-4 border-b border-slate-200 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-lg bg-blue-700 flex items-center justify-center font-bold text-white text-sm">
-            GP
-          </div>
+          <img
+            src="/smkc-logo.png"
+            alt="SMKC Logo"
+            className="w-9 h-9 rounded-full object-contain shrink-0"
+          />
           <div className="min-w-0">
             <h1 className="font-bold text-sm text-slate-900 truncate">{t('brandTitle')}</h1>
             <p className="text-[11px] text-slate-600 truncate">{t('brandSubtitle')}</p>
