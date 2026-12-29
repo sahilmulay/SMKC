@@ -3,14 +3,21 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
 import { AppHeader } from '../components/AppHeader';
-import { NextStepGuidanceCard } from '../components/NextStepGuidanceCard';
-import { evaluateGuidance } from '../guidance/guidanceEngine';
+import { useForegroundTracking } from '../hooks/useForegroundTracking';
 import { t } from '../i18n/translations';
 import { CameraCaptureScreen } from './CameraCaptureScreen';
 
 export function SupervisorDashboardScreen() {
   const { user, language, attendance, refreshAttendance } = useApp();
   const [cameraMode, setCameraMode] = useState<'none' | 'checkin' | 'checkout'>('none');
+
+  const isTracking = attendance.status === 'PRESENT_TRACKING';
+
+  useForegroundTracking(isTracking && cameraMode === 'none', {
+    userId: user?.id,
+    notificationTitle: t(language, 'trackingNotificationTitle'),
+    notificationBody: t(language, 'trackingNotificationBody'),
+  });
 
   if (cameraMode !== 'none') {
     return (
@@ -20,16 +27,6 @@ export function SupervisorDashboardScreen() {
       />
     );
   }
-
-  const isTracking = attendance.status === 'PRESENT_TRACKING';
-  const decision = evaluateGuidance({
-    userId: user?.id,
-    userRole: 'supervisor',
-    language,
-    screen: 'supervisorDashboard',
-    attendanceState: attendance.status,
-  });
-
   return (
     <SafeAreaView style={styles.safe}>
       <AppHeader
@@ -42,9 +39,7 @@ export function SupervisorDashboardScreen() {
           <Text style={styles.noticeText}>{t(language, 'draftNoticeShort')}</Text>
         </View>
 
-        <NextStepGuidanceCard decision={decision} />
-
-        {/* Supervisor Identity & Self Attendance Only */}
+        {/* Supervisor Identity & Self Attendance */}
         <View style={styles.card}>
           <Text style={styles.name}>{user?.fullName || ''}</Text>
           <Text style={styles.role}>SUPERVISOR</Text>
@@ -63,14 +58,21 @@ export function SupervisorDashboardScreen() {
               : t(language, 'notCheckedIn')}
           </Text>
 
-          <TouchableOpacity
-            onPress={() => setCameraMode(isTracking ? 'checkout' : 'checkin')}
-            style={[styles.btn, isTracking ? styles.checkOutBtn : styles.checkInBtn]}
-          >
-            <Text style={styles.btnText}>
-              {isTracking ? t(language, 'checkOutBtn') : t(language, 'checkInBtn')}
-            </Text>
-          </TouchableOpacity>
+          {attendance.status === 'CHECKED_OUT' ? (
+            <View style={styles.completedBanner}>
+              <Text style={styles.completedBannerTitle}>{t(language, 'shiftCompleted')}</Text>
+              <Text style={styles.completedBannerText}>{t(language, 'gCheckoutSuccessText')}</Text>
+            </View>
+          ) : (
+            <TouchableOpacity
+              onPress={() => setCameraMode(isTracking ? 'checkout' : 'checkin')}
+              style={[styles.btn, isTracking ? styles.checkOutBtn : styles.checkInBtn]}
+            >
+              <Text style={styles.btnText}>
+                {isTracking ? t(language, 'checkOutBtn') : t(language, 'checkInBtn')}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         <View style={styles.infoCard}>
@@ -119,7 +121,21 @@ const styles = StyleSheet.create({
   checkInBtn: { backgroundColor: '#15803D' },
   checkOutBtn: { backgroundColor: '#B91C1C' },
   btnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+<<<<<<< HEAD
   infoCard: {
+=======
+  completedBanner: {
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    borderRadius: 10,
+    padding: 12,
+    alignItems: 'center',
+  },
+  completedBannerTitle: { fontSize: 14, fontWeight: '800', color: '#1D4ED8', marginBottom: 2 },
+  completedBannerText: { fontSize: 12, color: '#1E3A8A', textAlign: 'center', lineHeight: 17 },
+  lockedCard: {
+>>>>>>> origin/main
     backgroundColor: '#F8FAFC',
     borderWidth: 1,
     borderColor: '#CBD5E1',

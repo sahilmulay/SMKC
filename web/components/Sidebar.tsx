@@ -35,7 +35,6 @@ export function Sidebar() {
   const allNavItems = [
     { label: t('navOverview'), href: '/dashboard', icon: LayoutDashboard, supervisorHidden: false, superAdminHidden: false },
     { label: t('navTracking'), href: '/tracking', icon: MapPin, supervisorHidden: false, superAdminHidden: false },
-    { label: 'Work Photos', href: '/work-photos', icon: Camera, supervisorHidden: false, superAdminHidden: true },
     { label: t('navEmployees'), href: '/employees', icon: Users, supervisorHidden: false, superAdminHidden: false },
     { label: t('navWards'), href: '/wards', icon: Layers, supervisorHidden: true, superAdminHidden: false },
     { label: t('navBreaches'), href: '/geofence-events', icon: ShieldAlert, supervisorHidden: false, superAdminHidden: true },

@@ -1,5 +1,5 @@
 import { Pool, PoolClient } from 'pg';
-import sqlite3 from 'sqlite3';
+import type sqlite3Type from 'sqlite3';
 import fs from 'fs';
 import path from 'path';
 import { config } from '../config';
@@ -20,16 +20,24 @@ class PostgresAdapter implements IDatabaseConnection {
   private pool: Pool;
 
   constructor() {
-    this.pool = new Pool({
-      host: config.db.host,
-      port: config.db.port,
-      user: config.db.user,
-      password: config.db.password,
-      database: config.db.name,
-      ssl: config.db.ssl ? { rejectUnauthorized: false } : false,
-      max: 20,
-      idleTimeoutMillis: 30000,
-    });
+    const sslConfig = config.db.ssl ? { rejectUnauthorized: false } : false;
+    this.pool = config.db.url
+      ? new Pool({
+          connectionString: config.db.url,
+          ssl: sslConfig,
+          max: 20,
+          idleTimeoutMillis: 30000,
+        })
+      : new Pool({
+          host: config.db.host,
+          port: config.db.port,
+          user: config.db.user,
+          password: config.db.password,
+          database: config.db.name,
+          ssl: sslConfig,
+          max: 20,
+          idleTimeoutMillis: 30000,
+        });
   }
 
   async query<T = any>(sql: string, params: any[] = []): Promise<T[]> {
@@ -85,10 +93,11 @@ class PostgresAdapter implements IDatabaseConnection {
 }
 
 class SQLiteAdapter implements IDatabaseConnection {
-  private db: sqlite3.Database;
+  private db: sqlite3Type.Database;
   private inTransaction: boolean = false;
 
   constructor(filePath: string) {
+    const sqlite3 = require('sqlite3') as typeof sqlite3Type;
     const dir = path.dirname(filePath);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });

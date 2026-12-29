@@ -4,12 +4,15 @@
   "description": "GeoPresence REST API Backend for SMKC",
   "main": "dist/server.js",
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && mkdir -p dist/database/migrations && cp src/database/migrations/*.sql dist/database/migrations/",
     "start": "node dist/server.js",
+    "start:railway": "node dist/database/migrate.js && node dist/server.js",
     "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
     "test": "jest --runInBand --detectOpenHandles",
     "db:migrate": "ts-node src/database/migrate.ts",
-    "db:seed": "ts-node src/database/seed.ts"
+    "db:seed": "ts-node src/database/seed.ts",
+    "db:migrate:prod": "node dist/database/migrate.js",
+    "db:seed:prod": "node dist/database/seed.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

@@ -284,7 +284,6 @@ export default function ReportsPage() {
             </select>
           </div>
         )}
-
         <div>
           <label className="block text-xs font-semibold text-slate-600 mb-1">Start Date</label>
           <input
