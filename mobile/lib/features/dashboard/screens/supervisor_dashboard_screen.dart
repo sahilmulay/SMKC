@@ -1,15 +1,20 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/guidance/guidance_engine.dart';
+import '../../../core/guidance/voice_service.dart';
 import '../../../core/i18n/app_localizations.dart';
 import '../../../core/i18n/language_provider.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/app_update_banner.dart';
 import '../../../shared/widgets/next_step_guidance_card.dart';
+import '../../../shared/widgets/ui_components.dart';
 import '../../attendance/providers/attendance_provider.dart';
 import '../../attendance/screens/camera_capture_screen.dart';
 import '../../authentication/providers/auth_provider.dart';
 import '../../supervisor/providers/supervisor_provider.dart';
 import '../../supervisor/screens/employee_location_detail_screen.dart';
+import '../../tasks/providers/task_photos_provider.dart';
 import '../../tasks/screens/task_photos_gallery_screen.dart';
 
 class SupervisorDashboardScreen extends ConsumerStatefulWidget {
@@ -22,16 +27,9 @@ class SupervisorDashboardScreen extends ConsumerStatefulWidget {
 
 class _SupervisorDashboardScreenState
     extends ConsumerState<SupervisorDashboardScreen> {
-  final ScrollController _scrollController = ScrollController();
-  final GlobalKey _listSectionKey = GlobalKey();
-  int _selectedTab = 0; // 0: Active, 1: Staff, 2: Events
+  int _currentIndex = 0; // 0: Overview, 1: Team, 2: Alerts, 3: Photos
+  int _teamSegment = 0; // 0: On Duty, 1: All Staff
   bool _pendingEventsOnly = false;
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
-  }
 
   String _formatShortTime(String? iso) {
     if (iso == null || iso.isEmpty) return '--:--';
@@ -42,45 +40,16 @@ class _SupervisorDashboardScreenState
     return iso;
   }
 
-  void _jumpToTab(int tabIndex, {bool pendingOnly = false}) {
-    setState(() {
-      _selectedTab = tabIndex;
-      if (tabIndex == 2) {
-        _pendingEventsOnly = pendingOnly;
-      }
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ctx = _listSectionKey.currentContext;
-      if (ctx != null) {
-        Scrollable.ensureVisible(
-          ctx,
-          duration: const Duration(milliseconds: 260),
-          curve: Curves.easeOut,
-        );
-      }
-    });
-  }
-
   void _showDraftBoundaryDialog(AppStrings l10n) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        title: Text(
-          l10n.get('supDraftDialogTitle'),
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-        ),
-        content: Text(
-          l10n.get('supDraftDialogBody'),
-          style: const TextStyle(fontSize: 13, color: Color(0xFF334155), height: 1.4),
-        ),
+        title: Text(l10n.get('supDraftDialogTitle'), style: AppTextStyles.cardTitle),
+        content: Text(l10n.get('supDraftDialogBody'), style: AppTextStyles.caption),
         actions: [
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1D4ED8),
-              foregroundColor: Colors.white,
-            ),
+            style: ElevatedButton.styleFrom(minimumSize: const Size(80, 40)),
             child: Text(l10n.get('closeBtn')),
           ),
         ],
@@ -88,9 +57,37 @@ class _SupervisorDashboardScreenState
     );
   }
 
-  void _showSupervisorProfileDialog(
+  void _confirmLogout(AppStrings l10n) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.get('signOutConfirmTitle'), style: AppTextStyles.cardTitle),
+        content: Text(l10n.get('signOutConfirmDesc'), style: AppTextStyles.caption),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(l10n.get('supReviewCancel')),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              ref.read(authProvider.notifier).logout();
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.danger,
+              minimumSize: const Size(88, 40),
+            ),
+            child: Text(l10n.get('signOut')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAccountSheet(
     Map<String, dynamic> user,
     List<Map<String, dynamic>> employees,
+    AppLang lang,
     AppStrings l10n,
   ) {
     final fullName = user['fullName']?.toString() ?? user['username']?.toString() ?? 'Supervisor';
@@ -105,53 +102,132 @@ class _SupervisorDashboardScreenState
       }
     }
 
-    showDialog(
+    showModalBottomSheet(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        title: Text(
-          fullName,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('${l10n.get('roleLabel')}: SUPERVISOR',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF1D4ED8))),
-            if (empCode.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text('ID: $empCode', style: const TextStyle(fontSize: 13, color: Color(0xFF334155))),
-            ],
-            if (wardsMap.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Text(
-                '${l10n.get('supWardLabel')}:',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-              ),
-              const SizedBox(height: 4),
-              ...wardsMap.entries.map(
-                (entry) => Padding(
-                  padding: const EdgeInsets.only(bottom: 3),
-                  child: Text(
-                    '• ${l10n.get('supWardLabel')} ${entry.key} (${entry.value})',
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF334155)),
+      isScrollControlled: true,
+      builder: (ctx) => Consumer(
+        builder: (ctx, sheetRef, _) {
+          final currentLang = sheetRef.watch(languageProvider);
+          final sheetL10n = AppStrings(currentLang);
+          final voiceState = sheetRef.watch(voiceServiceProvider);
+
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppColors.borderStrong,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      InitialsAvatar(name: fullName, size: 46),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(fullName, style: AppTextStyles.cardTitle.copyWith(fontSize: 16)),
+                            const SizedBox(height: 3),
+                            Wrap(
+                              spacing: 6,
+                              children: [
+                                StatusBadge.info('SUPERVISOR'),
+                                if (empCode.isNotEmpty) StatusBadge.neutral(empCode),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (wardsMap.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: wardsMap.entries
+                          .map((e) => StatusBadge.neutral(
+                              '${sheetL10n.get('supWardLabel')} ${e.key} (${e.value})'))
+                          .toList(),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  const Divider(),
+                  const SizedBox(height: 14),
+                  Text(
+                    sheetL10n.get('language'),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  LanguageSegmentedControl(
+                    current: currentLang,
+                    onChanged: (option) =>
+                        sheetRef.read(languageProvider.notifier).setLanguage(option),
+                  ),
+                  const SizedBox(height: 12),
+                  SurfaceCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        SettingsListRow(
+                          icon: voiceState.isMuted
+                              ? Icons.volume_off_outlined
+                              : Icons.volume_up_outlined,
+                          title: sheetL10n.get('guidanceCardHeader'),
+                          subtitle: voiceState.isMuted
+                              ? sheetL10n.get('voiceMuteLabel')
+                              : sheetL10n.get('voiceUnmuteLabel'),
+                          trailing: Switch.adaptive(
+                            value: !voiceState.isMuted,
+                            activeColor: AppColors.primary,
+                            onChanged: (_) =>
+                                sheetRef.read(voiceServiceProvider.notifier).toggleMute(),
+                          ),
+                        ),
+                        const Divider(indent: 60),
+                        SettingsListRow(
+                          icon: Icons.policy_outlined,
+                          title: sheetL10n.get('boundaryPolicyTitle'),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            _showDraftBoundaryDialog(sheetL10n);
+                          },
+                        ),
+                        const Divider(indent: 60),
+                        SettingsListRow(
+                          icon: Icons.logout_rounded,
+                          iconColor: AppColors.danger,
+                          iconBgColor: AppColors.dangerBg,
+                          title: sheetL10n.get('signOut'),
+                          titleColor: AppColors.danger,
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            _confirmLogout(sheetL10n);
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ],
-        ),
-        actions: [
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1D4ED8),
-              foregroundColor: Colors.white,
             ),
-            child: Text(l10n.get('closeBtn')),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -184,17 +260,12 @@ class _SupervisorDashboardScreenState
     final result = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        title: Text(
-          l10n.get('supReviewDialogTitle'),
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-        ),
+        title: Text(l10n.get('supReviewDialogTitle'), style: AppTextStyles.cardTitle),
         content: TextField(
           controller: notesController,
           maxLines: 3,
           decoration: InputDecoration(
             hintText: l10n.get('supReviewNotesHint'),
-            border: const OutlineInputBorder(),
           ),
         ),
         actions: [
@@ -209,10 +280,7 @@ class _SupervisorDashboardScreenState
                 Navigator.pop(ctx, text);
               }
             },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1D4ED8),
-              foregroundColor: Colors.white,
-            ),
+            style: ElevatedButton.styleFrom(minimumSize: const Size(88, 40)),
             child: Text(l10n.get('supReviewSubmit')),
           ),
         ],
@@ -226,7 +294,7 @@ class _SupervisorDashboardScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(l10n.get('supReviewSuccess')),
-            backgroundColor: const Color(0xFF15803D),
+            backgroundColor: AppColors.success,
           ),
         );
       }
@@ -243,61 +311,28 @@ class _SupervisorDashboardScreenState
 
     final user = authState.user ?? const {};
     final fullName = user['fullName']?.toString() ?? user['username']?.toString() ?? 'Supervisor';
+    final isLocked = authState.hasEmployeeProfile &&
+        attState.status != AttendanceStatus.presentTracking;
     final pendingEventsCount = supState.geofenceEvents
         .where((e) => (e['resolved'] ?? 0) == 0)
         .length;
 
+    final titles = [
+      l10n.get('supervisorPortalTitle'),
+      l10n.get('navTeam'),
+      l10n.get('navAlerts'),
+      l10n.get('workPhotosTitle'),
+    ];
+
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.canvas,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF0F172A),
-        surfaceTintColor: Colors.white,
-        elevation: 0,
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: const Color(0xFFE2E8F0)),
-        ),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.get('appTitle'),
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-            ),
-            Text(
-              l10n.get('supervisorPortalTitle'),
-              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF1D4ED8)),
-            ),
-          ],
-        ),
+        title: Text(titles[_currentIndex]),
+        bottom: const AppBarHairline(),
         actions: [
-          PopupMenuButton<AppLang>(
-            tooltip: l10n.get('language'),
-            color: Colors.white,
-            icon: const Icon(Icons.translate, color: Color(0xFF1D4ED8)),
-            onSelected: (selected) => ref.read(languageProvider.notifier).setLanguage(selected),
-            itemBuilder: (ctx) => AppLang.values
-                .map(
-                  (option) => PopupMenuItem<AppLang>(
-                    value: option,
-                    child: Row(
-                      children: [
-                        if (option == lang)
-                          const Icon(Icons.check, size: 16, color: Color(0xFF1D4ED8))
-                        else
-                          const SizedBox(width: 16),
-                        const SizedBox(width: 8),
-                        Text(option.nativeLabel, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      ],
-                    ),
-                  ),
-                )
-                .toList(),
-          ),
           IconButton(
             tooltip: l10n.get('refresh'),
-            icon: const Icon(Icons.refresh, color: Color(0xFF0F172A)),
+            icon: const Icon(Icons.refresh_rounded),
             onPressed: (supState.isLoading && attState.isLoading)
                 ? null
                 : () {
@@ -305,288 +340,263 @@ class _SupervisorDashboardScreenState
                     if (authState.hasEmployeeProfile) {
                       ref.read(attendanceProvider.notifier).refreshTodayStatus();
                     }
+                    if (_currentIndex == 3) {
+                      ref.read(taskPhotosProvider.notifier).refreshTasks(
+                            includeMyTasks: authState.hasEmployeeProfile,
+                          );
+                    }
                   },
           ),
           Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: TextButton.icon(
-              onPressed: () => ref.read(authProvider.notifier).logout(),
-              icon: const Icon(Icons.logout, size: 16, color: Colors.white),
-              label: Text(
-                l10n.get('logoutBtn'),
-                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
-              ),
-              style: TextButton.styleFrom(
-                backgroundColor: const Color(0xFFDC2626),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              ),
+            padding: const EdgeInsets.only(right: 12),
+            child: InkWell(
+              onTap: () => _showAccountSheet(user, supState.employees, lang, l10n),
+              borderRadius: BorderRadius.circular(20),
+              child: InitialsAvatar(name: fullName, size: 34),
             ),
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          await ref.read(supervisorProvider.notifier).refreshAll();
-          if (authState.hasEmployeeProfile) {
-            await ref.read(attendanceProvider.notifier).refreshTodayStatus();
-          }
-        },
-        child: ListView(
-          controller: _scrollController,
-          padding: const EdgeInsets.all(16),
-          children: [
-            // Clickable Draft Boundary Notice
-            InkWell(
-              onTap: () => _showDraftBoundaryDialog(l10n),
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFFBEB),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFFCD34D)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.info_outline, color: Color(0xFFB45309), size: 18),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        l10n.get('draftNoticeShort'),
-                        style: const TextStyle(color: Color(0xFF92400E), fontSize: 12, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    const Icon(Icons.chevron_right, color: Color(0xFFB45309), size: 18),
-                  ],
+      body: IndexedStack(
+        index: _currentIndex,
+        children: [
+          _buildOverviewTab(
+            authState: authState,
+            supState: supState,
+            attState: attState,
+            lang: lang,
+            l10n: l10n,
+            user: user,
+            fullName: fullName,
+            isLocked: isLocked,
+            pendingEventsCount: pendingEventsCount,
+          ),
+          isLocked
+              ? _buildLockedTabView(attState, l10n)
+              : _buildTeamTab(supState, l10n),
+          isLocked
+              ? _buildLockedTabView(attState, l10n)
+              : _buildAlertsTab(context, supState, l10n),
+          isLocked
+              ? _buildLockedTabView(attState, l10n)
+              : const TaskPhotosGalleryScreen(embedded: true),
+        ],
+      ),
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          border: Border(top: BorderSide(color: AppColors.border)),
+        ),
+        child: NavigationBar(
+          selectedIndex: _currentIndex,
+          onDestinationSelected: (idx) => setState(() => _currentIndex = idx),
+          destinations: [
+            NavigationDestination(
+              icon: const Icon(Icons.dashboard_outlined),
+              selectedIcon: const Icon(Icons.dashboard_rounded),
+              label: l10n.get('navOverview'),
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.groups_outlined),
+              selectedIcon: const Icon(Icons.groups_rounded),
+              label: l10n.get('navTeam'),
+            ),
+            NavigationDestination(
+              icon: Badge(
+                isLabelVisible: !isLocked && pendingEventsCount > 0,
+                backgroundColor: AppColors.warning,
+                label: Text('$pendingEventsCount'),
+                child: const Icon(Icons.notifications_none_rounded),
+              ),
+              selectedIcon: Badge(
+                isLabelVisible: !isLocked && pendingEventsCount > 0,
+                backgroundColor: AppColors.warning,
+                label: Text('$pendingEventsCount'),
+                child: const Icon(Icons.notifications_rounded),
+              ),
+              label: l10n.get('navAlerts'),
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.photo_library_outlined),
+              selectedIcon: const Icon(Icons.photo_library_rounded),
+              label: l10n.get('navPhotos'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLockedTabView(AttendanceState attState, AppStrings l10n) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        EmptyStateCard(
+          icon: Icons.lock_outline_rounded,
+          title: attState.status == AttendanceStatus.checkedOut
+              ? l10n.get('shiftCompletedTitle')
+              : l10n.get('supCheckInUnlockTitle'),
+          message: attState.status == AttendanceStatus.checkedOut
+              ? l10n.get('shiftCompletedDesc')
+              : l10n.get('supCheckInUnlockDesc'),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 46,
+          child: ElevatedButton(
+            onPressed: () => setState(() => _currentIndex = 0),
+            child: Text(l10n.get('navOverview')),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildOverviewTab({
+    required AuthState authState,
+    required SupervisorState supState,
+    required AttendanceState attState,
+    required AppLang lang,
+    required AppStrings l10n,
+    required Map<String, dynamic> user,
+    required String fullName,
+    required bool isLocked,
+    required int pendingEventsCount,
+  }) {
+    return RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: () async {
+        await ref.read(supervisorProvider.notifier).refreshAll();
+        if (authState.hasEmployeeProfile) {
+          await ref.read(attendanceProvider.notifier).refreshTodayStatus();
+        }
+      },
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        children: [
+          const AppUpdateBanner(),
+
+          if (supState.errorMessage != null && !isLocked) ...[
+            NoticeBanner.danger(
+              l10n.translateApiCode(supState.errorCode, fallback: supState.errorMessage),
+            ),
+            const SizedBox(height: 12),
+          ],
+
+          // Supervisor Attendance Hero Card (when account has employee profile)
+          if (authState.hasEmployeeProfile) ...[
+            _buildSupervisorAttendanceCard(context, authState, attState, fullName, l10n),
+            const SizedBox(height: 14),
+            NextStepGuidanceCard(
+              decision: GuidanceEngine.evaluate(
+                GuidanceInput(
+                  userId: user['id']?.toString(),
+                  userRole: GuidanceRole.supervisor,
+                  language: lang,
+                  screen: GuidanceScreen.supervisorDashboard,
+                  attendanceState: attState.status == AttendanceStatus.presentTracking
+                      ? GuidanceAttendanceState.presentTracking
+                      : attState.status == AttendanceStatus.checkedOut
+                          ? GuidanceAttendanceState.checkedOut
+                          : GuidanceAttendanceState.notCheckedIn,
+                  gpsEnabled: attState.permissions?.locationServiceEnabled ?? true,
                 ),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
+          ],
 
-            // Clickable Supervisor Identity Card
-            InkWell(
-              onTap: () => _showSupervisorProfileDialog(user, supState.employees, l10n),
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFCBD5E1)),
+          if (isLocked)
+            EmptyStateCard(
+              icon: Icons.lock_outline_rounded,
+              title: attState.status == AttendanceStatus.checkedOut
+                  ? l10n.get('shiftCompletedTitle')
+                  : l10n.get('supCheckInUnlockTitle'),
+              message: attState.status == AttendanceStatus.checkedOut
+                  ? l10n.get('shiftCompletedDesc')
+                  : l10n.get('supCheckInUnlockDesc'),
+            )
+          else ...[
+            // Crisp 3-Column KPI Strip
+            SectionHeader(title: l10n.get('navOverview')),
+            Row(
+              children: [
+                _KpiCard(
+                  label: l10n.get('supActiveDuty'),
+                  value: supState.liveStaff.length.toString(),
+                  accent: AppColors.success,
+                  onTap: () => setState(() {
+                    _teamSegment = 0;
+                    _currentIndex = 1;
+                  }),
                 ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEFF6FF),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(Icons.supervisor_account, color: Color(0xFF1D4ED8), size: 24),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            fullName,
-                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${l10n.get('roleLabel')}: SUPERVISOR',
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF1D4ED8)),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Icon(Icons.chevron_right, color: Color(0xFF64748B), size: 20),
-                  ],
+                const SizedBox(width: 10),
+                _KpiCard(
+                  label: l10n.get('supAssignedStaff'),
+                  value: supState.employees.length.toString(),
+                  accent: AppColors.primary,
+                  onTap: () => setState(() {
+                    _teamSegment = 1;
+                    _currentIndex = 1;
+                  }),
                 ),
-              ),
+                const SizedBox(width: 10),
+                _KpiCard(
+                  label: l10n.get('supPendingEvents'),
+                  value: pendingEventsCount.toString(),
+                  accent: pendingEventsCount > 0 ? AppColors.warning : AppColors.textMuted,
+                  onTap: () => setState(() {
+                    _pendingEventsOnly = true;
+                    _currentIndex = 2;
+                  }),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 18),
 
-            const AppUpdateBanner(),
-
-            // Supervisor Self Attendance Card (Check-In / Active Duty / Check-Out)
-            if (authState.hasEmployeeProfile) ...[
-              NextStepGuidanceCard(
-                decision: GuidanceEngine.evaluate(
-                  GuidanceInput(
-                    userId: user['id']?.toString(),
-                    userRole: GuidanceRole.supervisor,
-                    language: lang,
-                    screen: GuidanceScreen.supervisorDashboard,
-                    attendanceState: attState.status == AttendanceStatus.presentTracking
-                        ? GuidanceAttendanceState.presentTracking
-                        : attState.status == AttendanceStatus.checkedOut
-                            ? GuidanceAttendanceState.checkedOut
-                            : GuidanceAttendanceState.notCheckedIn,
-                    gpsEnabled: attState.permissions?.locationServiceEnabled ?? true,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              _buildSupervisorAttendanceCard(context, authState, attState, l10n),
-              const SizedBox(height: 12),
-            ],
-
-            if (authState.hasEmployeeProfile && attState.status != AttendanceStatus.presentTracking) ...[
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFCBD5E1)),
-                ),
-                child: Column(
-                  children: [
-                    const Icon(Icons.lock_outline_rounded, size: 32, color: Color(0xFF64748B)),
-                    const SizedBox(height: 8),
-                    Text(
-                      attState.status == AttendanceStatus.checkedOut
-                          ? l10n.get('shiftCompletedTitle')
-                          : l10n.get('supCheckInUnlockTitle'),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      attState.status == AttendanceStatus.checkedOut
-                          ? l10n.get('shiftCompletedDesc')
-                          : l10n.get('supCheckInUnlockDesc'),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
-                    ),
-                  ],
-                ),
-              ),
-            ] else ...[
-              // Error banner if offline or API issue
-              if (supState.errorMessage != null)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFFCA5A5)),
-                  ),
-                  child: Text(
-                    l10n.translateApiCode(supState.errorCode, fallback: supState.errorMessage),
-                    style: const TextStyle(color: Color(0xFF7F1D1D), fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                ),
-
-              // 3 Clickable KPI Summary Tiles
-              Row(
+            // Quick Actions Grouped List
+            SurfaceCard(
+              padding: EdgeInsets.zero,
+              child: Column(
                 children: [
-                  _KpiTile(
-                    label: l10n.get('supAssignedStaff'),
-                    value: supState.employees.length.toString(),
-                    accent: const Color(0xFF1D4ED8),
-                    active: _selectedTab == 1,
-                    onTap: () => _jumpToTab(1),
+                  SettingsListRow(
+                    icon: Icons.groups_outlined,
+                    iconColor: AppColors.primary,
+                    title: l10n.get('supStaffTab'),
+                    subtitle: '${supState.liveStaff.length} / ${supState.employees.length}',
+                    onTap: () => setState(() => _currentIndex = 1),
                   ),
-                  const SizedBox(width: 8),
-                  _KpiTile(
-                    label: l10n.get('supActiveDuty'),
-                    value: supState.liveStaff.length.toString(),
-                    accent: const Color(0xFF15803D),
-                    active: _selectedTab == 0,
-                    onTap: () => _jumpToTab(0),
+                  const Divider(indent: 60),
+                  SettingsListRow(
+                    icon: Icons.photo_library_outlined,
+                    iconColor: AppColors.accent,
+                    title: l10n.get('workPhotosTitle'),
+                    subtitle: l10n.get('workPhotosDesc'),
+                    onTap: () => setState(() => _currentIndex = 3),
                   ),
-                  const SizedBox(width: 8),
-                  _KpiTile(
-                    label: l10n.get('supPendingEvents'),
-                    value: pendingEventsCount.toString(),
-                    accent: const Color(0xFFB45309),
-                    active: _selectedTab == 2 && _pendingEventsOnly,
-                    onTap: () => _jumpToTab(2, pendingOnly: true),
+                  const Divider(indent: 60),
+                  SettingsListRow(
+                    icon: Icons.notifications_none_rounded,
+                    iconColor: pendingEventsCount > 0 ? AppColors.warning : AppColors.textMuted,
+                    title: l10n.get('supEventsTab'),
+                    subtitle: '$pendingEventsCount ${l10n.get('supPendingBadge')}',
+                    onTap: () => setState(() {
+                      _pendingEventsOnly = pendingEventsCount > 0;
+                      _currentIndex = 2;
+                    }),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
-
-              // Shared Before & After Cleaning / Work Photos Button
-              SizedBox(
-                width: double.infinity,
-                height: 44,
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const TaskPhotosGalleryScreen()),
-                    );
-                  },
-                  icon: const Icon(Icons.photo_library_outlined, size: 18),
-                  label: Text(
-                    l10n.get('workPhotosSupBtn'),
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF1D4ED8),
-                    backgroundColor: Colors.white,
-                    side: const BorderSide(color: Color(0xFF93C5FD)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              // Tab Switcher Row
-              Container(
-                key: _listSectionKey,
-                child: Row(
-                  children: [
-                    _TabButton(
-                      label: '${l10n.get('supActiveTab')} (${supState.liveStaff.length})',
-                      active: _selectedTab == 0,
-                      onTap: () => setState(() => _selectedTab = 0),
-                    ),
-                    const SizedBox(width: 6),
-                    _TabButton(
-                      label: '${l10n.get('supStaffTab')} (${supState.employees.length})',
-                      active: _selectedTab == 1,
-                      onTap: () => setState(() => _selectedTab = 1),
-                    ),
-                    const SizedBox(width: 6),
-                    _TabButton(
-                      label: '${l10n.get('supEventsTab')} (${supState.geofenceEvents.length})',
-                      active: _selectedTab == 2,
-                      onTap: () => setState(() {
-                        _selectedTab = 2;
-                        _pendingEventsOnly = false;
-                      }),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              if (supState.isLoading)
-                const Padding(
-                  padding: EdgeInsets.all(32),
-                  child: Center(child: CircularProgressIndicator(color: Color(0xFF1D4ED8))),
-                )
-              else if (_selectedTab == 0)
-                _buildActiveTab(supState, l10n)
-              else if (_selectedTab == 1)
-                _buildStaffTab(supState, l10n)
-              else
-                _buildEventsTab(context, supState, l10n),
-            ],
+            ),
           ],
-        ),
+
+          const SizedBox(height: 14),
+          NoticeBanner.warning(
+            l10n.get('draftNoticeShort'),
+            onTap: () => _showDraftBoundaryDialog(l10n),
+          ),
+        ],
       ),
     );
   }
@@ -595,6 +605,7 @@ class _SupervisorDashboardScreenState
     BuildContext context,
     AuthState authState,
     AttendanceState attState,
+    String fullName,
     AppStrings l10n,
   ) {
     final record = attState.todayRecord;
@@ -603,239 +614,258 @@ class _SupervisorDashboardScreenState
     final isCheckedIn = attState.status == AttendanceStatus.presentTracking;
     final isCheckedOut = attState.status == AttendanceStatus.checkedOut;
 
-    Color dotColor = const Color(0xFFB45309);
-    String statusTitle = l10n.get('notCheckedIn');
-    if (isCheckedIn) {
-      dotColor = const Color(0xFF15803D);
-      statusTitle = l10n.get('activeDuty');
-    } else if (isCheckedOut) {
-      dotColor = const Color(0xFF1D4ED8);
-      statusTitle = l10n.get('shiftCompleted');
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFCBD5E1)),
-      ),
+    return SurfaceCard(
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                l10n.get('supMyAttendance'),
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-              ),
-              if (attState.isLoading)
-                const SizedBox(
-                  height: 14,
-                  width: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 8),
+              InitialsAvatar(name: fullName, size: 42),
+              const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  statusTitle,
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: dotColor),
-                ),
-              ),
-            ],
-          ),
-          if (record != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              '${l10n.get('checkInTime')}: $checkInStr'
-              '${record['check_out_time'] != null ? ' • ${l10n.get('checkOutTime')}: $checkOutStr' : ''}',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF334155)),
-            ),
-          ],
-          if (isCheckedIn && attState.offlinePendingCount > 0) ...[
-            const SizedBox(height: 8),
-            InkWell(
-              onTap: attState.isSyncingQueue
-                  ? null
-                  : () => ref.read(attendanceProvider.notifier).syncOfflineQueueNow(),
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFFBEB),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFFFCD34D)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '${attState.offlinePendingCount} ${l10n.get('queuedPointsLabel')}',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF92400E)),
-                    ),
-                    Text(
-                      l10n.get('syncNowBtn'),
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF1D4ED8)),
-                    ),
+                    Text(fullName, style: AppTextStyles.cardTitle.copyWith(fontSize: 16)),
+                    const SizedBox(height: 2),
+                    Text(l10n.get('supMyAttendance'), style: AppTextStyles.caption),
                   ],
                 ),
               ),
+              if (attState.isLoading)
+                const SizedBox(
+                  height: 16,
+                  width: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              if (isCheckedIn)
+                StatusBadge.success(l10n.get('activeDuty'), showDot: true)
+              else if (isCheckedOut)
+                StatusBadge.info(l10n.get('shiftCompleted'), showDot: true)
+              else
+                StatusBadge.warning(l10n.get('notCheckedIn'), showDot: true),
+            ],
+          ),
+          if (record != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              '${l10n.get('checkInTime')}: $checkInStr'
+              '${record['check_out_time'] != null ? '  •  ${l10n.get('checkOutTime')}: $checkOutStr' : ''}',
+              style: AppTextStyles.caption.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ],
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 46,
-            child: ElevatedButton.icon(
-              onPressed: attState.isLoading
+          if (isCheckedIn && attState.offlinePendingCount > 0) ...[
+            const SizedBox(height: 10),
+            NoticeBanner.warning(
+              '${attState.offlinePendingCount} ${l10n.get('queuedPointsLabel')}',
+              onTap: attState.isSyncingQueue
                   ? null
-                  : () async {
-                      final empMap = authState.user?['employee'] as Map<String, dynamic>?;
-                      final wardLabel = empMap != null
-                          ? 'Ward ${empMap['wardNumber'] ?? ''}: ${empMap['wardName'] ?? 'Assigned Ward'}'
-                          : 'Assigned Ward';
-                      final ok = await Navigator.push<bool>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => CameraCaptureScreen(
-                            isCheckIn: !isCheckedIn,
-                            wardName: wardLabel,
-                          ),
-                        ),
-                      );
-                      if (ok == true) {
-                        ref.read(attendanceProvider.notifier).refreshTodayStatus();
-                        ref.read(supervisorProvider.notifier).refreshAll();
-                      }
-                    },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: isCheckedIn ? const Color(0xFFB91C1C) : const Color(0xFF15803D),
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-              icon: Icon(isCheckedIn ? Icons.logout : Icons.camera_alt_outlined, size: 18),
-              label: Text(
-                isCheckedIn ? l10n.get('checkOutBtn') : l10n.get('checkInBtn'),
-                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                  : () => ref.read(attendanceProvider.notifier).syncOfflineQueueNow(),
+              trailing: Text(
+                l10n.get('syncNowBtn'),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.primary,
+                ),
               ),
             ),
-          ),
+          ],
+          if (!isCheckedOut) ...[
+            const SizedBox(height: 14),
+            SizedBox(
+              height: 48,
+              child: ElevatedButton.icon(
+                onPressed: attState.isLoading
+                    ? null
+                    : () async {
+                        final empMap = authState.user?['employee'] as Map<String, dynamic>?;
+                        final wardLabel = empMap != null
+                            ? 'Ward ${empMap['wardNumber'] ?? ''}: ${empMap['wardName'] ?? 'Assigned Ward'}'
+                            : 'Assigned Ward';
+                        final ok = await Navigator.push<bool>(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => CameraCaptureScreen(
+                              isCheckIn: !isCheckedIn,
+                              wardName: wardLabel,
+                            ),
+                          ),
+                        );
+                        if (ok == true) {
+                          ref.read(attendanceProvider.notifier).refreshTodayStatus();
+                          ref.read(supervisorProvider.notifier).refreshAll();
+                        }
+                      },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: isCheckedIn ? AppColors.danger : AppColors.success,
+                ),
+                icon: Icon(
+                  isCheckedIn ? Icons.logout_rounded : Icons.camera_alt_outlined,
+                  size: 18,
+                ),
+                label: Text(
+                  isCheckedIn ? l10n.get('checkOutBtn') : l10n.get('checkInBtn'),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildActiveTab(SupervisorState supState, AppStrings l10n) {
-    if (supState.liveStaff.isEmpty) {
-      return _EmptyCard(message: l10n.get('supNoActiveStaff'));
-    }
+  Widget _buildTeamTab(SupervisorState supState, AppStrings l10n) {
     return Column(
-      children: supState.liveStaff.map((item) {
+      children: [
+        Container(
+          color: AppColors.surface,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: SegmentedControl<int>(
+            value: _teamSegment,
+            onChanged: (v) => setState(() => _teamSegment = v),
+            options: [
+              SegmentedOption(
+                value: 0,
+                label: '${l10n.get('supActiveTab')} (${supState.liveStaff.length})',
+              ),
+              SegmentedOption(
+                value: 1,
+                label: '${l10n.get('supStaffTab')} (${supState.employees.length})',
+              ),
+            ],
+          ),
+        ),
+        const Divider(height: 1, color: AppColors.border),
+        Expanded(
+          child: RefreshIndicator(
+            color: AppColors.primary,
+            onRefresh: () => ref.read(supervisorProvider.notifier).refreshAll(),
+            child: supState.isLoading
+                ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
+                : _teamSegment == 0
+                    ? _buildActiveList(supState, l10n)
+                    : _buildAllStaffList(supState, l10n),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildActiveList(SupervisorState supState, AppStrings l10n) {
+    if (supState.liveStaff.isEmpty) {
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          EmptyStateCard(
+            icon: Icons.person_off_outlined,
+            title: l10n.get('supNoActiveStaff'),
+          ),
+        ],
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: supState.liveStaff.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (context, index) {
+        final item = supState.liveStaff[index];
         final empId = item['employee_id']?.toString() ?? '';
         final name = item['employee_name']?.toString() ?? 'Employee';
         final code = item['employee_code']?.toString() ?? '';
         final wardNum = item['ward_number']?.toString() ?? '-';
         final wardName = item['ward_name']?.toString() ?? '';
-        final lat = item['latitude']?.toString() ?? '-';
-        final lng = item['longitude']?.toString() ?? '-';
         final checkIn = _formatShortTime(item['check_in_time']?.toString());
         final statusText = l10n.translateStatus(item['latest_status']?.toString());
 
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: InkWell(
-            onTap: () => _openEmployeeDetail(
-              employeeId: empId,
-              name: name,
-              liveRecord: item,
-            ),
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFCBD5E1)),
+        return SurfaceCard(
+          padding: const EdgeInsets.all(14),
+          onTap: () => _openEmployeeDetail(
+            employeeId: empId,
+            name: name,
+            liveRecord: item,
+          ),
+          child: Row(
+            children: [
+              InitialsAvatar(
+                name: name,
+                size: 40,
+                backgroundColor: AppColors.successBg,
+                foregroundColor: AppColors.success,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          name,
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name, style: AppTextStyles.cardTitle),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$code • ${l10n.get('supWardLabel')} $wardNum ($wardName)',
+                      style: AppTextStyles.caption,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        StatusBadge.success(statusText, showDot: true),
+                        Text(
+                          '${l10n.get('checkInTime')}: $checkIn',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.textMuted,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
                         ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF0FDF4),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: const Color(0xFF86EFAC)),
-                        ),
-                        child: Text(
-                          statusText,
-                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF15803D)),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.chevron_right, size: 18, color: Color(0xFF64748B)),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$code • ${l10n.get('supWardLabel')} $wardNum ($wardName)',
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      const Icon(Icons.location_on_outlined, size: 14, color: Color(0xFF1D4ED8)),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          '${l10n.get('checkInTime')}: $checkIn • GPS: $lat, $lng',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Color(0xFF0F172A)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
+              const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textMuted),
+            ],
           ),
         );
-      }).toList(),
+      },
     );
   }
 
-  Widget _buildStaffTab(SupervisorState supState, AppStrings l10n) {
+  Widget _buildAllStaffList(SupervisorState supState, AppStrings l10n) {
     if (supState.employees.isEmpty) {
-      return _EmptyCard(message: l10n.get('supNoStaffFound'));
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          EmptyStateCard(
+            icon: Icons.groups_outlined,
+            title: l10n.get('supNoStaffFound'),
+          ),
+        ],
+      );
     }
-    return Column(
-      children: supState.employees.map((emp) {
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: supState.employees.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (context, index) {
+        final emp = supState.employees[index];
         final empId = emp['id']?.toString() ?? '';
         final name = emp['full_name']?.toString() ?? 'Employee';
         final code = emp['employee_code']?.toString() ?? '';
         final designation = emp['designation']?.toString() ?? '';
-        final dept = emp['department_name']?.toString() ?? '';
         final wardNum = emp['ward_number']?.toString() ?? '-';
-        final wardName = emp['ward_name']?.toString() ?? '';
         final phone = emp['phone']?.toString() ?? '';
 
         Map<String, dynamic>? liveRecord;
@@ -845,88 +875,57 @@ class _SupervisorDashboardScreenState
             break;
           }
         }
+        final isOnline = liveRecord != null;
 
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: InkWell(
-            onTap: () => _openEmployeeDetail(
-              employeeId: empId,
-              name: name,
-              liveRecord: liveRecord,
-            ),
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFCBD5E1)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          name,
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+        return SurfaceCard(
+          padding: const EdgeInsets.all(14),
+          onTap: () => _openEmployeeDetail(
+            employeeId: empId,
+            name: name,
+            liveRecord: liveRecord,
+          ),
+          child: Row(
+            children: [
+              InitialsAvatar(name: name, size: 40),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(name, style: AppTextStyles.cardTitle),
                         ),
-                      ),
-                      Text(
-                        code,
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF1D4ED8)),
-                      ),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.chevron_right, size: 18, color: Color(0xFF64748B)),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$designation • $dept',
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${l10n.get('supWardLabel')} $wardNum ($wardName)${phone.isNotEmpty ? ' • $phone' : ''}',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Color(0xFF0F172A)),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Icon(
-                        liveRecord != null ? Icons.my_location : Icons.place_outlined,
-                        size: 14,
-                        color: liveRecord != null ? const Color(0xFF15803D) : const Color(0xFF64748B),
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          liveRecord != null
-                              ? '${l10n.get('supViewEmployee')} (${liveRecord['latitude']}, ${liveRecord['longitude']})'
-                              : l10n.get('supViewEmployee'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: liveRecord != null ? const Color(0xFF15803D) : const Color(0xFF1D4ED8),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                        if (isOnline)
+                          StatusBadge.success(l10n.get('supActiveTab'), showDot: true),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$code • $designation',
+                      style: AppTextStyles.caption,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${l10n.get('supWardLabel')} $wardNum${phone.isNotEmpty ? ' • $phone' : ''}',
+                      style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                    ),
+                  ],
+                ),
               ),
-            ),
+              const SizedBox(width: 4),
+              const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textMuted),
+            ],
           ),
         );
-      }).toList(),
+      },
     );
   }
 
-  Widget _buildEventsTab(
+  Widget _buildAlertsTab(
     BuildContext context,
     SupervisorState supState,
     AppStrings l10n,
@@ -936,240 +935,169 @@ class _SupervisorDashboardScreenState
         : supState.geofenceEvents;
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Filter Chips inside Events tab
-        Row(
-          children: [
-            ChoiceChip(
-              label: Text(l10n.get('supFilterAllEvents'), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
-              selected: !_pendingEventsOnly,
-              onSelected: (_) => setState(() => _pendingEventsOnly = false),
-              selectedColor: const Color(0xFFEFF6FF),
-            ),
-            const SizedBox(width: 8),
-            ChoiceChip(
-              label: Text(l10n.get('supFilterPendingOnly'), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
-              selected: _pendingEventsOnly,
-              onSelected: (_) => setState(() => _pendingEventsOnly = true),
-              selectedColor: const Color(0xFFFFFBEB),
-            ),
-          ],
+        Container(
+          color: AppColors.surface,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: SegmentedControl<bool>(
+            value: _pendingEventsOnly,
+            onChanged: (v) => setState(() => _pendingEventsOnly = v),
+            options: [
+              SegmentedOption(value: false, label: l10n.get('supFilterAllEvents')),
+              SegmentedOption(value: true, label: l10n.get('supFilterPendingOnly')),
+            ],
+          ),
         ),
-        const SizedBox(height: 10),
-        if (visibleEvents.isEmpty)
-          _EmptyCard(message: l10n.get('supNoEvents'))
-        else
-          ...visibleEvents.map((ev) {
-            final resolved = (ev['resolved'] ?? 0) == 1;
-            final empId = ev['employee_id']?.toString() ?? '';
-            final empName = ev['employee_name']?.toString() ?? 'Employee';
-            final wardNum = ev['ward_number']?.toString() ?? '-';
-            final eventType = ev['event_type']?.toString() ?? 'TRANSITION';
-            final time = _formatShortTime(ev['created_at']?.toString());
-            final notes = ev['resolution_notes']?.toString();
-
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: InkWell(
-                onTap: () => _openEmployeeDetail(employeeId: empId, name: empName),
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFCBD5E1)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+        const Divider(height: 1, color: AppColors.border),
+        Expanded(
+          child: RefreshIndicator(
+            color: AppColors.primary,
+            onRefresh: () => ref.read(supervisorProvider.notifier).refreshAll(),
+            child: visibleEvents.isEmpty
+                ? ListView(
+                    padding: const EdgeInsets.all(16),
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '$empName (${l10n.get('supWardLabel')} $wardNum)',
-                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: resolved ? const Color(0xFFF0FDF4) : const Color(0xFFFFFBEB),
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                color: resolved ? const Color(0xFF86EFAC) : const Color(0xFFFCD34D),
-                              ),
-                            ),
-                            child: Text(
-                              resolved ? l10n.get('supReviewedBadge') : l10n.get('supPendingBadge'),
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: resolved ? const Color(0xFF15803D) : const Color(0xFFB45309),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          const Icon(Icons.chevron_right, size: 18, color: Color(0xFF64748B)),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '$eventType • $time',
-                        style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
-                      ),
-                      if (notes != null && notes.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          notes,
-                          style: const TextStyle(fontSize: 12, color: Color(0xFF0F172A)),
-                        ),
-                      ],
-                      const SizedBox(height: 8),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          TextButton(
-                            onPressed: () => _openEmployeeDetail(employeeId: empId, name: empName),
-                            child: Text(
-                              l10n.get('supViewEmployee'),
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF1D4ED8)),
-                            ),
-                          ),
-                          if (!resolved) ...[
-                            const SizedBox(width: 8),
-                            OutlinedButton(
-                              onPressed: supState.isReviewing
-                                  ? null
-                                  : () => _openReviewDialog(context, ev, l10n),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: const Color(0xFF1D4ED8),
-                                side: const BorderSide(color: Color(0xFF1D4ED8)),
-                              ),
-                              child: Text(l10n.get('supReviewBtn')),
-                            ),
-                          ],
-                        ],
+                      EmptyStateCard(
+                        icon: Icons.verified_user_outlined,
+                        title: l10n.get('supNoEvents'),
                       ),
                     ],
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: visibleEvents.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final ev = visibleEvents[index];
+                      final resolved = (ev['resolved'] ?? 0) == 1;
+                      final empId = ev['employee_id']?.toString() ?? '';
+                      final empName = ev['employee_name']?.toString() ?? 'Employee';
+                      final wardNum = ev['ward_number']?.toString() ?? '-';
+                      final eventType = ev['event_type']?.toString() ?? 'TRANSITION';
+                      final time = _formatShortTime(ev['created_at']?.toString());
+                      final notes = ev['resolution_notes']?.toString();
+
+                      return SurfaceCard(
+                        padding: const EdgeInsets.all(14),
+                        onTap: () => _openEmployeeDetail(employeeId: empId, name: empName),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '$empName • ${l10n.get('supWardLabel')} $wardNum',
+                                    style: AppTextStyles.cardTitle,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                resolved
+                                    ? StatusBadge.success(l10n.get('supReviewedBadge'))
+                                    : StatusBadge.warning(l10n.get('supPendingBadge')),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '$eventType • $time',
+                              style: AppTextStyles.caption.copyWith(
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                            if (notes != null && notes.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: AppColors.surfaceSubtle,
+                                  borderRadius: BorderRadius.circular(AppRadius.sm + 2),
+                                ),
+                                child: Text(
+                                  notes,
+                                  style: AppTextStyles.caption.copyWith(
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 10),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                TextButton(
+                                  onPressed: () =>
+                                      _openEmployeeDetail(employeeId: empId, name: empName),
+                                  child: Text(l10n.get('supViewEmployee')),
+                                ),
+                                if (!resolved) ...[
+                                  const SizedBox(width: 6),
+                                  ElevatedButton(
+                                    onPressed: supState.isReviewing
+                                        ? null
+                                        : () => _openReviewDialog(context, ev, l10n),
+                                    style: ElevatedButton.styleFrom(
+                                      minimumSize: const Size(84, 38),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 14, vertical: 6),
+                                    ),
+                                    child: Text(l10n.get('supReviewBtn')),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
-                ),
-              ),
-            );
-          }),
+          ),
+        ),
       ],
     );
   }
 }
 
-class _KpiTile extends StatelessWidget {
+class _KpiCard extends StatelessWidget {
   final String label;
   final String value;
   final Color accent;
-  final bool active;
   final VoidCallback onTap;
 
-  const _KpiTile({
+  const _KpiCard({
     required this.label,
     required this.value,
     required this.accent,
-    required this.active,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     return Expanded(
-      child: InkWell(
+      child: SurfaceCard(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
         onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: active ? const Color(0xFFF8FAFC) : Colors.white,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: active ? accent : const Color(0xFFCBD5E1),
-              width: active ? 1.5 : 1,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              value,
+              style: AppTextStyles.tabularNumber.copyWith(color: accent),
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    value,
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: accent),
-                  ),
-                  Icon(Icons.chevron_right, size: 16, color: accent),
-                ],
+            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textSecondary,
+                height: 1.25,
               ),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
-      ),
-    );
-  }
-}
-
-class _TabButton extends StatelessWidget {
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-  const _TabButton({required this.label, required this.active, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: OutlinedButton(
-        onPressed: onTap,
-        style: OutlinedButton.styleFrom(
-          backgroundColor: active ? const Color(0xFF1D4ED8) : Colors.white,
-          foregroundColor: active ? Colors.white : const Color(0xFF0F172A),
-          side: BorderSide(color: active ? const Color(0xFF1D4ED8) : const Color(0xFFCBD5E1)),
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        ),
-        child: Text(
-          label,
-          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
-    );
-  }
-}
-
-class _EmptyCard extends StatelessWidget {
-  final String message;
-  const _EmptyCard({required this.message});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Text(
-        message,
-        textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
       ),
     );
   }

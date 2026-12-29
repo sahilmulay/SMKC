@@ -9,6 +9,25 @@ import { evaluateGeofenceStatus, GeofenceStatus } from '../utils/geo';
 import { config } from '../config';
 import { AppError } from '../utils/errors';
 
+const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
+const MAX_PAST_OFFLINE_MS = 24 * 60 * 60 * 1000;
+
+function validateDeviceTimestamp(raw?: string): string {
+  if (!raw) return new Date().toISOString();
+  const parsed = Date.parse(raw);
+  if (Number.isNaN(parsed)) {
+    throw AppError.badRequest('Invalid deviceTimestamp format', 'INVALID_DEVICE_TIMESTAMP');
+  }
+  const now = Date.now();
+  if (parsed - now > MAX_FUTURE_SKEW_MS || now - parsed > MAX_PAST_OFFLINE_MS) {
+    throw AppError.badRequest(
+      'Device clock differs significantly from server time. Sync phone time and retry.',
+      'CLOCK_SKEW_REJECTED'
+    );
+  }
+  return new Date(parsed).toISOString();
+}
+
 export class AttendanceService {
   /**
    * Check-in workflow:
@@ -26,6 +45,7 @@ export class AttendanceService {
     photoBuffer: Buffer;
     photoMimeType: string;
     deviceTimestamp?: string;
+    isMock?: boolean;
     idempotencyKey?: string;
     ipAddress?: string;
     userAgent?: string;
@@ -76,7 +96,7 @@ export class AttendanceService {
     // Save selfie photograph
     const photo = await photoStorageService.savePhoto(params.photoBuffer, params.photoMimeType);
 
-    const checkInTimestamp = params.deviceTimestamp || new Date().toISOString();
+    const checkInTimestamp = validateDeviceTimestamp(params.deviceTimestamp);
 
     const attendance = await attendanceRepository.createCheckIn({
       employeeId: params.employeeId,
@@ -93,7 +113,7 @@ export class AttendanceService {
 
     await auditRepository.createAuditLog({
       userId: employee.user_id,
-      action: 'ATTENDANCE_CHECK_IN',
+      action: params.isMock ? 'SPOOFING_MOCK_GPS_DETECTED' : 'ATTENDANCE_CHECK_IN',
       entityType: 'ATTENDANCE',
       entityId: attendance.id,
       newValues: {
@@ -102,6 +122,7 @@ export class AttendanceService {
         checkInStatus: checkInStatus,
         coordinates: `${params.latitude}, ${params.longitude}`,
         accuracy: params.accuracy,
+        isMock: Boolean(params.isMock),
       },
       ipAddress: params.ipAddress,
       userAgent: params.userAgent,
@@ -126,6 +147,7 @@ export class AttendanceService {
     photoBuffer: Buffer;
     photoMimeType: string;
     deviceTimestamp?: string;
+    isMock?: boolean;
     ipAddress?: string;
     userAgent?: string;
   }): Promise<AttendanceRecord> {
@@ -158,7 +180,7 @@ export class AttendanceService {
       }
     }
 
-    const checkOutTimestamp = params.deviceTimestamp || new Date().toISOString();
+    const checkOutTimestamp = validateDeviceTimestamp(params.deviceTimestamp);
     const checkInMs = new Date(attendance.check_in_time).getTime();
     const checkOutMs = new Date(checkOutTimestamp).getTime();
     const totalDutyMinutes = Math.max(0, Math.round((checkOutMs - checkInMs) / (1000 * 60)));
@@ -178,13 +200,14 @@ export class AttendanceService {
 
     await auditRepository.createAuditLog({
       userId: employee.user_id,
-      action: 'ATTENDANCE_CHECK_OUT',
+      action: params.isMock ? 'SPOOFING_MOCK_GPS_DETECTED' : 'ATTENDANCE_CHECK_OUT',
       entityType: 'ATTENDANCE',
       entityId: attendance.id,
       newValues: {
         totalDutyMinutes,
         checkOutStatus: checkOutStatus,
         coordinates: `${params.latitude}, ${params.longitude}`,
+        isMock: Boolean(params.isMock),
       },
       ipAddress: params.ipAddress,
       userAgent: params.userAgent,

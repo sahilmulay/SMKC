@@ -1,26 +1,57 @@
 import React, { useEffect, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+  Alert,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
 import { useCameraPermissions } from 'expo-camera';
 import { useApp } from '../context/AppContext';
 import { AppHeader } from '../components/AppHeader';
 import { NextStepGuidanceCard } from '../components/NextStepGuidanceCard';
+import {
+  BottomTabBar,
+  InitialsAvatar,
+  NoticeStrip,
+  SectionHeader,
+  SegmentedControl,
+  SettingsRow,
+  StatusBadge,
+  SurfaceCard,
+} from '../components/UiPrimitives';
 import { evaluateGuidance } from '../guidance/guidanceEngine';
-import { t, translateBoundaryStatus } from '../i18n/translations';
+import { AppLang, LANGUAGE_LABELS, t, translateBoundaryStatus } from '../i18n/translations';
+import { Colors, Radius } from '../theme/tokens';
 import { CameraCaptureScreen } from './CameraCaptureScreen';
+
+type TabKey = 'dashboard' | 'profile';
 
 export function EmployeeDashboardScreen() {
   const {
     user,
     language,
+    setLanguage,
+    isMuted,
+    toggleMute,
+    serverUrl,
     attendance,
     isLoadingAttendance,
     attendanceError,
     refreshAttendance,
     justCheckedIn,
+    pendingSyncCount,
+    isSyncingOffline,
+    syncOfflineQueue,
+    logout,
   } = useApp();
 
+  const [activeTab, setActiveTab] = useState<TabKey>('dashboard');
   const [cameraMode, setCameraMode] = useState<'none' | 'checkin' | 'checkout'>('none');
   const [locGranted, setLocGranted] = useState(true);
   const [camPermission, requestCamPermission] = useCameraPermissions();
@@ -41,6 +72,9 @@ export function EmployeeDashboardScreen() {
   }
 
   const emp = user?.employee;
+  const fullName = emp?.fullName || user?.fullName || user?.username || 'Employee';
+  const wardNumber = emp?.wardNumber ?? '-';
+  const wardName = emp?.wardName ?? '';
   const isTracking = attendance.status === 'PRESENT_TRACKING';
   const isCheckedOut = attendance.status === 'CHECKED_OUT';
 
@@ -64,206 +98,434 @@ export function EmployeeDashboardScreen() {
     }
   };
 
+  const confirmLogout = () => {
+    Alert.alert(
+      t(language, 'signOutConfirmTitle'),
+      t(language, 'signOutConfirmDesc'),
+      [
+        { text: t(language, 'cancelBtn'), style: 'cancel' },
+        { text: t(language, 'logoutBtn'), style: 'destructive', onPress: () => logout() },
+      ]
+    );
+  };
+
   return (
-    <SafeAreaView style={styles.safe}>
-      <AppHeader onRefresh={refreshAttendance} />
-
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        refreshControl={
-          <RefreshControl refreshing={isLoadingAttendance} onRefresh={refreshAttendance} />
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <AppHeader
+        title={activeTab === 'dashboard' ? t(language, 'navDashboard') : t(language, 'navProfile')}
+        subtitle={
+          activeTab === 'dashboard' && wardNumber !== '-'
+            ? `${t(language, 'assignedWard')}: ${wardNumber}${wardName ? ` • ${wardName}` : ''}`
+            : undefined
         }
-      >
-        {/* Draft Boundary Notice */}
-        <View style={styles.noticeBox}>
-          <Text style={styles.noticeText}>{t(language, 'draftNoticeShort')}</Text>
-        </View>
+        onRefresh={activeTab === 'dashboard' ? refreshAttendance : undefined}
+      />
 
-        <NextStepGuidanceCard decision={decision} />
-
-        {attendanceError && (
-          <View style={styles.errorBox}>
-            <Text style={styles.errorText}>{attendanceError}</Text>
-          </View>
-        )}
-
-        {/* Permission quick grant if missing */}
-        {(!locGranted || (camPermission && !camPermission.granted)) && (
-          <View style={styles.permBox}>
-            {!locGranted && (
-              <TouchableOpacity
-                onPress={async () => {
-                  const res = await Location.requestForegroundPermissionsAsync();
-                  setLocGranted(res.status === 'granted');
-                }}
-                style={styles.permRow}
-              >
-                <Text style={styles.permLabel}>{t(language, 'gPermLocText')}</Text>
-                <Text style={styles.permAction}>{t(language, 'grantBtn')}</Text>
-              </TouchableOpacity>
-            )}
-            {camPermission && !camPermission.granted && (
-              <TouchableOpacity onPress={requestCamPermission} style={styles.permRow}>
-                <Text style={styles.permLabel}>{t(language, 'gPermCamText')}</Text>
-                <Text style={styles.permAction}>{t(language, 'grantBtn')}</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        )}
-
-        {/* Employee Identity Card */}
-        <View style={styles.card}>
-          <View style={styles.empHeader}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.empName}>{emp?.fullName || user?.fullName || ''}</Text>
-              <Text style={styles.empSub}>
-                {emp?.designation || ''} {emp?.departmentName ? `• ${emp.departmentName}` : ''}
-              </Text>
+      {activeTab === 'dashboard' ? (
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          refreshControl={
+            <RefreshControl
+              refreshing={isLoadingAttendance}
+              onRefresh={refreshAttendance}
+              tintColor={Colors.primary}
+            />
+          }
+        >
+          {attendanceError ? (
+            <View style={{ marginBottom: 12 }}>
+              <NoticeStrip text={attendanceError} tone="danger" />
             </View>
-            {emp?.employeeCode ? (
-              <View style={styles.codeBadge}>
-                <Text style={styles.codeText}>{emp.employeeCode}</Text>
+          ) : null}
+
+          {/* Actionable permissions alert only if missing */}
+          {(!locGranted || (camPermission && !camPermission.granted)) && (
+            <SurfaceCard style={styles.permCard}>
+              {!locGranted && (
+                <TouchableOpacity
+                  onPress={async () => {
+                    const res = await Location.requestForegroundPermissionsAsync();
+                    setLocGranted(res.status === 'granted');
+                  }}
+                  style={styles.permRow}
+                >
+                  <Text style={styles.permLabel}>{t(language, 'gPermLocText')}</Text>
+                  <Text style={styles.permAction}>{t(language, 'grantBtn')}</Text>
+                </TouchableOpacity>
+              )}
+              {camPermission && !camPermission.granted && (
+                <TouchableOpacity onPress={requestCamPermission} style={styles.permRow}>
+                  <Text style={styles.permLabel}>{t(language, 'gPermCamText')}</Text>
+                  <Text style={styles.permAction}>{t(language, 'grantBtn')}</Text>
+                </TouchableOpacity>
+              )}
+            </SurfaceCard>
+          )}
+
+          {/* Hero Today's Shift Card */}
+          <SurfaceCard style={styles.heroCard}>
+            <View style={styles.heroTop}>
+              <InitialsAvatar name={fullName} size={44} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.heroName} numberOfLines={1}>
+                  {fullName}
+                </Text>
+                <Text style={styles.heroSub} numberOfLines={1}>
+                  {emp?.designation || t(language, 'assignedWard')}
+                  {emp?.employeeCode ? ` • ${emp.employeeCode}` : ''}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.statusRow}>
+              <Text style={styles.sectionLabel}>{t(language, 'todayShift')}</Text>
+              <StatusBadge
+                label={
+                  isTracking
+                    ? t(language, 'activeDuty')
+                    : isCheckedOut
+                    ? t(language, 'shiftCompleted')
+                    : t(language, 'notCheckedIn')
+                }
+                tone={isTracking ? 'success' : isCheckedOut ? 'info' : 'warning'}
+                showDot
+              />
+            </View>
+
+            {/* 3-Column Tabular Shift Metrics */}
+            <View style={styles.metricsRow}>
+              <View style={styles.metricCol}>
+                <Text style={styles.metricValue}>
+                  {attendance.attendance ? formatTime(attendance.attendance.check_in_time) : '--:--'}
+                </Text>
+                <Text style={styles.metricLabel}>{t(language, 'checkInTime')}</Text>
+              </View>
+              <View style={styles.metricSep} />
+              <View style={styles.metricCol}>
+                <Text style={styles.metricValue}>
+                  {attendance.attendance?.check_out_time
+                    ? formatTime(attendance.attendance.check_out_time)
+                    : '--:--'}
+                </Text>
+                <Text style={styles.metricLabel}>{t(language, 'checkOutTime')}</Text>
+              </View>
+              <View style={styles.metricSep} />
+              <View style={styles.metricCol}>
+                <Text style={styles.metricValue}>
+                  {attendance.attendance?.total_duty_minutes != null
+                    ? String(attendance.attendance.total_duty_minutes)
+                    : '--'}
+                </Text>
+                <Text style={styles.metricLabel}>{t(language, 'mins')}</Text>
+              </View>
+            </View>
+
+            {attendance.attendance ? (
+              <View style={styles.boundaryPill}>
+                <Text style={styles.boundaryText}>
+                  {t(language, 'boundaryStatus')}:{' '}
+                  {translateBoundaryStatus(language, attendance.attendance.check_in_status)}
+                </Text>
               </View>
             ) : null}
-          </View>
-          <View style={styles.divider} />
-          <Text style={styles.wardText}>
-            {t(language, 'assignedWard')}: {emp?.wardNumber ?? '-'}
-            {emp?.wardName ? ` (${emp.wardName})` : ''}
-          </Text>
-        </View>
 
-        {/* Today's Shift Card */}
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>{t(language, 'todayShift')}</Text>
-          <Text
-            style={[
-              styles.statusText,
-              isTracking
-                ? styles.statusGreen
-                : isCheckedOut
-                ? styles.statusBlue
-                : styles.statusAmber,
-            ]}
-          >
-            ●{' '}
-            {isTracking
-              ? t(language, 'activeDuty')
-              : isCheckedOut
-              ? t(language, 'shiftCompleted')
-              : t(language, 'notCheckedIn')}
-          </Text>
-
-          {attendance.attendance && (
-            <View style={styles.shiftMeta}>
-              <Text style={styles.metaLine}>
-                {t(language, 'checkInTime')}: {formatTime(attendance.attendance.check_in_time)}
-              </Text>
-              <Text style={styles.metaLine}>
-                {t(language, 'boundaryStatus')}:{' '}
-                {translateBoundaryStatus(language, attendance.attendance.check_in_status)}
-              </Text>
-              {attendance.attendance.check_out_time ? (
-                <Text style={styles.metaLine}>
-                  {t(language, 'checkOutTime')}:{' '}
-                  {formatTime(attendance.attendance.check_out_time)} (
-                  {attendance.attendance.total_duty_minutes ?? 0} {t(language, 'mins')})
+            {/* Primary CTA (Hidden cleanly when shift is already completed) */}
+            {isCheckedOut ? (
+              <View style={styles.completedBanner}>
+                <Text style={styles.completedTitle}>{t(language, 'shiftCompletedTitle')}</Text>
+                <Text style={styles.completedDesc}>{t(language, 'shiftCompletedDesc')}</Text>
+              </View>
+            ) : (
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setCameraMode(isTracking ? 'checkout' : 'checkin')}
+                style={[styles.primaryBtn, isTracking ? styles.checkOutBtn : styles.checkInBtn]}
+              >
+                <Text style={styles.primaryBtnText}>
+                  {isTracking ? t(language, 'checkOutBtn') : t(language, 'checkInBtn')}
                 </Text>
-              ) : null}
-            </View>
+              </TouchableOpacity>
+            )}
+          </SurfaceCard>
+
+          <View style={{ marginTop: 14 }}>
+            <NextStepGuidanceCard decision={decision} />
+          </View>
+
+          {pendingSyncCount > 0 && (
+            <SurfaceCard style={styles.syncCard}>
+              <View style={styles.permRow}>
+                <Text style={styles.syncText}>
+                  {isSyncingOffline
+                    ? 'Syncing offline updates...'
+                    : `${pendingSyncCount} offline update(s) queued`}
+                </Text>
+                <TouchableOpacity
+                  disabled={isSyncingOffline}
+                  onPress={() => syncOfflineQueue()}
+                >
+                  <Text style={styles.permAction}>
+                    {isSyncingOffline ? '...' : 'Sync Now'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </SurfaceCard>
           )}
-        </View>
 
-        {/* Primary Action Button (Green Check-In / Red Check-Out) */}
-        <TouchableOpacity
-          onPress={() => setCameraMode(isTracking ? 'checkout' : 'checkin')}
-          style={[styles.primaryBtn, isTracking ? styles.checkOutBtn : styles.checkInBtn]}
-        >
-          <Text style={styles.primaryBtnText}>
-            {isTracking ? t(language, 'checkOutBtn') : t(language, 'checkInBtn')}
-          </Text>
-        </TouchableOpacity>
+          <View style={{ marginTop: 14 }}>
+            <NoticeStrip text={t(language, 'draftNoticeShort')} tone="warning" />
+          </View>
+        </ScrollView>
+      ) : (
+        <ScrollView contentContainerStyle={styles.scroll}>
+          {/* Profile Identity Card */}
+          <SurfaceCard style={styles.profileHero}>
+            <InitialsAvatar name={fullName} size={54} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.profileName}>{fullName}</Text>
+              <Text style={styles.profileRole}>
+                {emp?.designation || 'Field Employee'}
+              </Text>
+              <View style={styles.badgeWrap}>
+                {emp?.employeeCode ? (
+                  <StatusBadge label={emp.employeeCode} tone="info" />
+                ) : null}
+                <StatusBadge label={`${t(language, 'assignedWard')} ${wardNumber}`} tone="neutral" />
+              </View>
+            </View>
+          </SurfaceCard>
 
-        <Text style={styles.phaseNote}>{t(language, 'expoGoPhaseNotice')}</Text>
-      </ScrollView>
+          {/* Account Details */}
+          <View style={styles.sectionBlock}>
+            <SectionHeader title={t(language, 'accountDetailsLabel')} />
+            <SurfaceCard style={styles.groupedCard}>
+              <SettingsRow
+                label={t(language, 'designationLabel')}
+                value={emp?.designation || '-'}
+              />
+              <View style={styles.rowDivider} />
+              <SettingsRow
+                label={t(language, 'departmentLabel')}
+                value={emp?.departmentName || '-'}
+              />
+              <View style={styles.rowDivider} />
+              <SettingsRow
+                label={t(language, 'assignedWard')}
+                value={`${wardNumber}${wardName ? ` (${wardName})` : ''}`}
+              />
+            </SurfaceCard>
+          </View>
+
+          {/* Preferences */}
+          <View style={styles.sectionBlock}>
+            <SectionHeader title={t(language, 'preferencesLabel')} />
+            <SurfaceCard style={{ padding: 14 }}>
+              <Text style={styles.prefTitle}>{t(language, 'languageLabel')}</Text>
+              <SegmentedControl<AppLang>
+                value={language}
+                onChange={setLanguage}
+                options={(['en', 'mr', 'kn'] as AppLang[]).map((code) => ({
+                  value: code,
+                  label: LANGUAGE_LABELS[code],
+                }))}
+              />
+            </SurfaceCard>
+            <SurfaceCard style={{ padding: 0, marginTop: 10 }}>
+              <SettingsRow
+                label={t(language, 'guidanceCardHeader')}
+                sublabel={
+                  isMuted ? t(language, 'voiceMuteLabel') : t(language, 'voiceUnmuteLabel')
+                }
+                trailing={
+                  <Switch
+                    value={!isMuted}
+                    onValueChange={() => toggleMute()}
+                    trackColor={{ false: Colors.borderStrong, true: Colors.primary }}
+                    thumbColor="#FFFFFF"
+                  />
+                }
+              />
+            </SurfaceCard>
+          </View>
+
+          {/* Device & Permissions */}
+          <View style={styles.sectionBlock}>
+            <SectionHeader title={t(language, 'devicePermissionsLabel')} />
+            <SurfaceCard style={styles.groupedCard}>
+              <SettingsRow
+                label={t(language, 'locationPermLabel')}
+                trailing={
+                  locGranted ? (
+                    <StatusBadge label={t(language, 'grantedLabel')} tone="success" />
+                  ) : (
+                    <TouchableOpacity
+                      onPress={async () => {
+                        const res = await Location.requestForegroundPermissionsAsync();
+                        setLocGranted(res.status === 'granted');
+                      }}
+                    >
+                      <Text style={styles.grantLink}>{t(language, 'grantBtn')}</Text>
+                    </TouchableOpacity>
+                  )
+                }
+              />
+              <View style={styles.rowDivider} />
+              <SettingsRow
+                label={t(language, 'cameraPermLabel')}
+                trailing={
+                  camPermission?.granted ? (
+                    <StatusBadge label={t(language, 'grantedLabel')} tone="success" />
+                  ) : (
+                    <TouchableOpacity onPress={requestCamPermission}>
+                      <Text style={styles.grantLink}>{t(language, 'grantBtn')}</Text>
+                    </TouchableOpacity>
+                  )
+                }
+              />
+              <View style={styles.rowDivider} />
+              <SettingsRow
+                label={t(language, 'serverSettingsBtn')}
+                value={serverUrl || '-'}
+              />
+            </SurfaceCard>
+          </View>
+
+          {/* Sign Out */}
+          <SurfaceCard style={[styles.groupedCard, { borderColor: Colors.dangerBorder }]}>
+            <SettingsRow label={t(language, 'logoutBtn')} danger onPress={confirmLogout} />
+          </SurfaceCard>
+
+          <Text style={styles.phaseNote}>{t(language, 'expoGoPhaseNotice')}</Text>
+        </ScrollView>
+      )}
+
+      <BottomTabBar<TabKey>
+        activeKey={activeTab}
+        onSelect={setActiveTab}
+        items={[
+          { key: 'dashboard', label: t(language, 'navDashboard'), icon: 'dashboard' },
+          { key: 'profile', label: t(language, 'navProfile'), icon: 'profile' },
+        ]}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FFFFFF' },
-  scroll: { padding: 16, paddingBottom: 32 },
-  noticeBox: {
-    backgroundColor: '#FFFBEB',
-    borderWidth: 1,
-    borderColor: '#FCD34D',
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 12,
-  },
-  noticeText: { fontSize: 12, fontWeight: '600', color: '#92400E' },
-  errorBox: {
-    backgroundColor: '#FEF2F2',
-    borderWidth: 1,
-    borderColor: '#FCA5A5',
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 12,
-  },
-  errorText: { fontSize: 12, fontWeight: '600', color: '#991B1B' },
-  permBox: {
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 10,
+  safe: { flex: 1, backgroundColor: Colors.canvas },
+  scroll: { padding: 16, paddingBottom: 28 },
+  permCard: {
+    borderColor: Colors.warningBorder,
+    backgroundColor: Colors.warningBg,
     padding: 12,
     marginBottom: 12,
     gap: 8,
   },
-  permRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  permLabel: { flex: 1, fontSize: 12, color: '#0F172A', fontWeight: '600' },
-  permAction: { fontSize: 12, fontWeight: '700', color: '#1D4ED8' },
-  card: {
-    backgroundColor: '#FFFFFF',
+  permRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 10,
+  },
+  permLabel: { flex: 1, fontSize: 12, color: Colors.warning, fontWeight: '600' },
+  permAction: { fontSize: 12, fontWeight: '700', color: Colors.primary },
+  heroCard: { padding: 18 },
+  heroTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  heroName: { fontSize: 16, fontWeight: '700', color: Colors.textPrimary },
+  heroSub: { fontSize: 12, color: Colors.textSecondary, marginTop: 2 },
+  divider: { height: 1, backgroundColor: Colors.divider, marginVertical: 14 },
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 14,
+  },
+  sectionLabel: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },
+  metricsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 6,
+  },
+  metricCol: { flex: 1, alignItems: 'center' },
+  metricSep: { width: 1, height: 32, backgroundColor: Colors.divider },
+  metricValue: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  metricLabel: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: Colors.textMuted,
+    marginTop: 2,
+  },
+  boundaryPill: {
+    backgroundColor: Colors.surfaceSubtle,
+    borderRadius: Radius.sm + 2,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginTop: 12,
+  },
+  boundaryText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: Colors.textSecondary,
+  },
+  completedBanner: {
+    marginTop: 14,
+    backgroundColor: Colors.successBg,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 12,
+    borderColor: Colors.successBorder,
+    borderRadius: Radius.md,
     padding: 14,
-    marginBottom: 12,
   },
-  empHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 },
-  empName: { fontSize: 16, fontWeight: '700', color: '#0F172A' },
-  empSub: { fontSize: 12, color: '#475569', marginTop: 2 },
-  codeBadge: {
-    backgroundColor: '#EFF6FF',
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  codeText: { fontSize: 11, fontWeight: '700', color: '#1D4ED8' },
-  divider: { height: 1, backgroundColor: '#E2E8F0', marginVertical: 10 },
-  wardText: { fontSize: 13, fontWeight: '600', color: '#0F172A' },
-  sectionTitle: { fontSize: 14, fontWeight: '700', color: '#0F172A', marginBottom: 6 },
-  statusText: { fontSize: 14, fontWeight: '700' },
-  statusGreen: { color: '#15803D' },
-  statusBlue: { color: '#1D4ED8' },
-  statusAmber: { color: '#B45309' },
-  shiftMeta: { marginTop: 8, gap: 3 },
-  metaLine: { fontSize: 13, color: '#334155' },
+  completedTitle: { fontSize: 14, fontWeight: '700', color: Colors.success },
+  completedDesc: { fontSize: 12, color: Colors.success, marginTop: 2, lineHeight: 17 },
   primaryBtn: {
-    borderRadius: 12,
-    minHeight: 56,
+    marginTop: 16,
+    borderRadius: Radius.md,
+    minHeight: 52,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 4,
   },
-  checkInBtn: { backgroundColor: '#15803D' },
-  checkOutBtn: { backgroundColor: '#B91C1C' },
-  primaryBtnText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
-  phaseNote: {
+  checkInBtn: { backgroundColor: Colors.success },
+  checkOutBtn: { backgroundColor: Colors.danger },
+  primaryBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  profileHero: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginBottom: 20,
+  },
+  profileName: { fontSize: 17, fontWeight: '700', color: Colors.textPrimary },
+  profileRole: { fontSize: 12, color: Colors.textSecondary, marginTop: 2 },
+  badgeWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  sectionBlock: { marginBottom: 20 },
+  groupedCard: { padding: 0, overflow: 'hidden' },
+  rowDivider: { height: 1, backgroundColor: Colors.divider, marginLeft: 14 },
+  prefTitle: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+    marginBottom: 8,
+  },
+  grantLink: { fontSize: 12, fontWeight: '700', color: Colors.primary },
+  syncCard: {
     marginTop: 14,
+    padding: 12,
+    borderColor: Colors.warningBorder,
+    backgroundColor: Colors.warningBg,
+  },
+  syncText: { flex: 1, fontSize: 12, fontWeight: '600', color: Colors.warning },
+  phaseNote: {
+    marginTop: 16,
     fontSize: 11,
-    color: '#64748B',
+    color: Colors.textMuted,
     textAlign: 'center',
+    lineHeight: 16,
   },
 });

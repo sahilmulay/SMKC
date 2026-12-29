@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, getGeofenceBadgeProps } from '@/lib/api';
 import { useLanguage } from '@/lib/i18n';
+import { useTheme } from '@/lib/themeContext';
 import { VoiceGuidanceCard } from '@/components/VoiceGuidanceCard';
 import {
   Users,
@@ -32,27 +33,37 @@ type CardKey =
 
 export default function DashboardOverviewPage() {
   const { t } = useLanguage();
+  const { autoRefreshSec } = useTheme();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [boundaryStatus, setBoundaryStatus] = useState<string>('DRAFT_POSITION_UNVERIFIED');
   const [allEmployees, setAllEmployees] = useState<any[]>([]);
   const [allLive, setAllLive] = useState<any[]>([]);
   const [allEvents, setAllEvents] = useState<any[]>([]);
+  const [leaveSummary, setLeaveSummary] = useState<{
+    isWeeklyOff: boolean;
+    holiday: { title: string } | null;
+    onLeaveEmployeeIds: string[];
+  }>({ isWeeklyOff: false, holiday: null, onLeaveEmployeeIds: [] });
   const [activeCard, setActiveCard] = useState<CardKey | null>(null);
 
   const fetchData = async () => {
     try {
       setLoading(true);
       setError(null);
-      const [employees, live, events, geojsonRes] = await Promise.all([
+      const [employees, live, events, geojsonRes, todayLeave] = await Promise.all([
         api.employees.list(),
         api.tracking.getLive(),
         api.geofence.getEvents(),
         api.wards.getGeoJson().catch(() => null),
+        api.leaves.getTodaySummary().catch(() => null),
       ]);
 
       if (geojsonRes?.status) {
         setBoundaryStatus(geojsonRes.status);
+      }
+      if (todayLeave) {
+        setLeaveSummary(todayLeave);
       }
 
       setAllEmployees(employees || []);
@@ -67,12 +78,17 @@ export default function DashboardOverviewPage() {
 
   useEffect(() => {
     fetchData();
-    const interval = setInterval(fetchData, 30000);
+    if (autoRefreshSec <= 0) return;
+    const interval = setInterval(fetchData, autoRefreshSec * 1000);
     return () => clearInterval(interval);
-  }, []);
+  }, [autoRefreshSec]);
 
   const presentIds = new Set(allLive.map((p) => p.employee_id));
-  const absentEmployees = allEmployees.filter((e) => !presentIds.has(e.id));
+  const onLeaveSet = new Set(leaveSummary.onLeaveEmployeeIds || []);
+  const isNonWorkingDay = leaveSummary.isWeeklyOff || Boolean(leaveSummary.holiday);
+  const absentEmployees = isNonWorkingDay
+    ? []
+    : allEmployees.filter((e) => !presentIds.has(e.id) && !onLeaveSet.has(e.id));
   const activeTrackingList = allLive.filter((p) => p.tracking_status === 'ACTIVE');
   const insideList = allLive.filter((p) => p.geofence_status === 'INSIDE_WARD');
   const outsideList = allLive.filter((p) => p.geofence_status === 'OUTSIDE_WARD');

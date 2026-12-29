@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { api, getGeofenceBadgeProps } from '@/lib/api';
 import { useLanguage } from '@/lib/i18n';
+import { useTheme } from '@/lib/themeContext';
 import { VoiceGuidanceCard } from '@/components/VoiceGuidanceCard';
 import {
   MapPin,
@@ -27,6 +28,7 @@ const MapComponent = dynamic(() => import('@/components/MapComponent'), {
 
 export default function TrackingPage() {
   const { t } = useLanguage();
+  const { autoRefreshSec } = useTheme();
   const [wards, setWards] = useState<any[]>([]);
   const [departments, setDepartments] = useState<any[]>([]);
   const [liveStaff, setLiveStaff] = useState<any[]>([]);
@@ -39,7 +41,11 @@ export default function TrackingPage() {
   const [selectedWard, setSelectedWard] = useState<string>('');
   const [selectedDept, setSelectedDept] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [refreshInterval, setRefreshInterval] = useState<number>(30); // 30 seconds default
+  const [refreshInterval, setRefreshInterval] = useState<number>(autoRefreshSec);
+
+  useEffect(() => {
+    setRefreshInterval(autoRefreshSec);
+  }, [autoRefreshSec]);
 
   // Selected Employee & Trail
   const [selectedEmpId, setSelectedEmpId] = useState<string | null>(null);

@@ -4,6 +4,7 @@ import '../../core/guidance/guidance_engine.dart';
 import '../../core/guidance/voice_service.dart';
 import '../../core/i18n/app_localizations.dart';
 import '../../core/i18n/language_provider.dart';
+import '../../core/theme/app_theme.dart';
 
 class NextStepGuidanceCard extends ConsumerStatefulWidget {
   final GuidanceDecision decision;
@@ -80,162 +81,160 @@ class _NextStepGuidanceCardState extends ConsumerState<NextStepGuidanceCard>
     final hasSpokenBefore = notifier.hasAlreadyAutoSpoken(widget.decision.stateToken);
 
     return Container(
-      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF93C5FD), width: 1.2),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: AppColors.border),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Header: Step Title + Mute/Unmute Toggle
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(
-                  Icons.assistant_direction_rounded,
-                  size: 18,
-                  color: Color(0xFF1D4ED8),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(width: 4, color: AppColors.primary),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.get('guidanceCardHeader').toUpperCase(),
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primary,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                widget.decision.stepTitle,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (widget.showMuteControl)
+                          IconButton(
+                            onPressed: () => notifier.toggleMute(),
+                            tooltip: voiceState.isMuted
+                                ? l10n.get('voiceUnmuteLabel')
+                                : l10n.get('voiceMuteLabel'),
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                            padding: EdgeInsets.zero,
+                            icon: Icon(
+                              voiceState.isMuted
+                                  ? Icons.volume_off_outlined
+                                  : Icons.volume_up_outlined,
+                              size: 19,
+                              color: voiceState.isMuted
+                                  ? AppColors.textMuted
+                                  : AppColors.primary,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
                     Text(
-                      l10n.get('guidanceCardHeader'),
+                      widget.decision.localizedText,
                       style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF1D4ED8),
+                        fontSize: 13,
+                        color: AppColors.textSecondary,
+                        height: 1.4,
                       ),
                     ),
-                    Text(
-                      widget.decision.stepTitle,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
+                    if (voiceState.errorKey != null) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: AppColors.warningBg,
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                          border: Border.all(color: AppColors.warningBorder),
+                        ),
+                        child: Text(
+                          l10n.get(voiceState.errorKey!),
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.warning,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    InkWell(
+                      onTap: () {
+                        if (isPlayingThis) {
+                          notifier.stop();
+                        } else {
+                          notifier.playDecision(widget.decision, isManual: true);
+                        }
+                      },
+                      borderRadius: BorderRadius.circular(AppRadius.sm + 2),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: isPlayingThis
+                              ? AppColors.dangerBg
+                              : AppColors.primaryTint,
+                          borderRadius: BorderRadius.circular(AppRadius.sm + 2),
+                          border: Border.all(
+                            color: isPlayingThis
+                                ? AppColors.dangerBorder
+                                : AppColors.infoBorder,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              isPlayingThis
+                                  ? Icons.stop_rounded
+                                  : Icons.play_arrow_rounded,
+                              size: 16,
+                              color: isPlayingThis
+                                  ? AppColors.danger
+                                  : AppColors.primary,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              isPlayingThis
+                                  ? l10n.get('voiceStopBtn')
+                                  : (hasSpokenBefore
+                                      ? l10n.get('voiceReplayBtn')
+                                      : l10n.get('voiceListenBtn')),
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: isPlayingThis
+                                    ? AppColors.danger
+                                    : AppColors.primary,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-              if (widget.showMuteControl)
-                TextButton.icon(
-                  onPressed: () => notifier.toggleMute(),
-                  icon: Icon(
-                    voiceState.isMuted
-                        ? Icons.volume_off_rounded
-                        : Icons.volume_up_rounded,
-                    size: 16,
-                    color: voiceState.isMuted
-                        ? const Color(0xFF64748B)
-                        : const Color(0xFF1D4ED8),
-                  ),
-                  label: Text(
-                    voiceState.isMuted
-                        ? l10n.get('voiceMuteLabel')
-                        : l10n.get('voiceUnmuteLabel'),
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: voiceState.isMuted
-                          ? const Color(0xFF64748B)
-                          : const Color(0xFF1D4ED8),
-                    ),
-                  ),
-                  style: TextButton.styleFrom(
-                    backgroundColor: voiceState.isMuted
-                        ? const Color(0xFFF1F5F9)
-                        : const Color(0xFFEFF6FF),
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-
-          // Readable Localized Instruction Text
-          Text(
-            widget.decision.localizedText,
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF0F172A),
-              height: 1.4,
-            ),
-          ),
-
-          if (voiceState.errorKey != null) ...[
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFBEB),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: const Color(0xFFFCD34D)),
-              ),
-              child: Text(
-                l10n.get(voiceState.errorKey!),
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF92400E),
-                ),
-              ),
             ),
           ],
-          const SizedBox(height: 12),
-
-          // Large Accessible Listen / Stop Button
-          SizedBox(
-            height: 44,
-            child: ElevatedButton.icon(
-              onPressed: () {
-                if (isPlayingThis) {
-                  notifier.stop();
-                } else {
-                  notifier.playDecision(widget.decision, isManual: true);
-                }
-              },
-              icon: Icon(
-                isPlayingThis ? Icons.stop_circle_rounded : Icons.volume_up_rounded,
-                size: 20,
-              ),
-              label: Text(
-                isPlayingThis
-                    ? l10n.get('voiceStopBtn')
-                    : (hasSpokenBefore
-                        ? l10n.get('voiceReplayBtn')
-                        : l10n.get('voiceListenBtn')),
-                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: isPlayingThis
-                    ? const Color(0xFFB91C1C)
-                    : const Color(0xFF1D4ED8),
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

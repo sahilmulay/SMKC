@@ -213,6 +213,8 @@ export const apiClient = {
     latitude: number;
     longitude: number;
     accuracy: number;
+    isMock?: boolean;
+    deviceTimestamp?: string;
   }): Promise<AttendanceRecord> {
     const normalizedUri = params.photoUri.startsWith('file://')
       ? params.photoUri
@@ -222,7 +224,8 @@ export const apiClient = {
     form.append('latitude', String(params.latitude));
     form.append('longitude', String(params.longitude));
     form.append('accuracy', String(params.accuracy));
-    form.append('deviceTimestamp', new Date().toISOString());
+    form.append('isMock', String(Boolean(params.isMock)));
+    form.append('deviceTimestamp', params.deviceTimestamp || new Date().toISOString());
     form.append('photo', {
       uri: normalizedUri,
       name: params.isCheckIn ? 'checkin.jpg' : 'checkout.jpg',
@@ -231,6 +234,21 @@ export const apiClient = {
 
     const endpoint = params.isCheckIn ? '/attendance/check-in' : '/attendance/check-out';
     return uploadMultipart<AttendanceRecord>(endpoint, form);
+  },
+
+  async syncLocationBatch(
+    locations: Array<{
+      latitude: number;
+      longitude: number;
+      accuracy: number;
+      isMock?: boolean;
+      timestamp: string;
+    }>
+  ): Promise<{ ingestedCount: number }> {
+    return request('/tracking/locations/batch', {
+      method: 'POST',
+      body: JSON.stringify({ locations }),
+    });
   },
 
   async getWardEmployees(): Promise<Record<string, unknown>[]> {

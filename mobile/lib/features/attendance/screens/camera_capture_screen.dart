@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:camera/camera.dart';
@@ -10,7 +11,9 @@ import '../../../core/guidance/guidance_engine.dart';
 import '../../../core/i18n/app_localizations.dart';
 import '../../../core/i18n/language_provider.dart';
 import '../../../core/permissions/permission_manager.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/next_step_guidance_card.dart';
+import '../../../shared/widgets/ui_components.dart';
 import '../../authentication/providers/auth_provider.dart';
 import '../providers/attendance_provider.dart';
 
@@ -38,7 +41,6 @@ class _CameraCaptureScreenState extends ConsumerState<CameraCaptureScreen> {
   bool _isCameraInitializing = true;
   String? _cameraErrorMessage;
 
-  // Captured Photo Preview State
   XFile? _capturedFile;
   bool _isSubmitting = false;
   String? _submissionErrorMessage;
@@ -171,7 +173,7 @@ class _CameraCaptureScreenState extends ConsumerState<CameraCaptureScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(l10n.get('waitGpsLock')),
-          backgroundColor: const Color(0xFFB45309),
+          backgroundColor: AppColors.warning,
         ),
       );
       _fetchGpsLocation();
@@ -193,7 +195,7 @@ class _CameraCaptureScreenState extends ConsumerState<CameraCaptureScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('$e'),
-            backgroundColor: const Color(0xFFB91C1C),
+            backgroundColor: AppColors.danger,
           ),
         );
       }
@@ -245,13 +247,13 @@ class _CameraCaptureScreenState extends ConsumerState<CameraCaptureScreen> {
       if (!mounted) return;
 
       if (success) {
-        Navigator.pop(context);
+        Navigator.pop(context, true);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               widget.isCheckIn ? l10n.get('checkInSuccess') : l10n.get('checkOutSuccess'),
             ),
-            backgroundColor: const Color(0xFF15803D),
+            backgroundColor: AppColors.success,
             duration: const Duration(seconds: 4),
           ),
         );
@@ -279,23 +281,17 @@ class _CameraCaptureScreenState extends ConsumerState<CameraCaptureScreen> {
     final l10n = AppStrings(lang);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: _capturedFile == null ? Colors.black : AppColors.canvas,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF0F172A),
-        elevation: 0,
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(color: const Color(0xFFE2E8F0), height: 1),
-        ),
+        backgroundColor: AppColors.surface,
         title: Text(
           widget.isCheckIn ? l10n.get('liveCheckInTitle') : l10n.get('liveCheckOutTitle'),
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
+        bottom: const AppBarHairline(),
         actions: [
           if (_capturedFile == null && _cameras != null && _cameras!.length > 1)
             IconButton(
-              icon: const Icon(Icons.flip_camera_ios, color: Color(0xFF0F172A)),
+              icon: const Icon(Icons.cameraswitch_outlined),
               tooltip: l10n.get('switchCamera'),
               onPressed: _switchCamera,
             ),
@@ -304,29 +300,27 @@ class _CameraCaptureScreenState extends ConsumerState<CameraCaptureScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // Compact Draft Boundary Banner
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              color: const Color(0xFFFFFBEB),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              color: AppColors.warningBg,
               child: Row(
                 children: [
-                  const Icon(Icons.info_outline, color: Color(0xFFB45309), size: 16),
+                  const Icon(Icons.info_outline_rounded, color: AppColors.warning, size: 15),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       l10n.get('draftNoticeCamera'),
                       style: const TextStyle(
-                        color: Color(0xFF78350F),
+                        color: AppColors.warning,
                         fontSize: 11,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
                 ],
               ),
             ),
-
             Expanded(
               child: _capturedFile != null
                   ? _buildPhotoPreviewView(l10n)
@@ -343,23 +337,22 @@ class _CameraCaptureScreenState extends ConsumerState<CameraCaptureScreen> {
       final errText = _cameraErrorMessage == 'noCamera'
           ? l10n.get('noCamera')
           : _cameraErrorMessage!;
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
+      return Container(
+        color: AppColors.canvas,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.all(24),
+        child: SurfaceCard(
+          padding: const EdgeInsets.all(24),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.videocam_off, color: Color(0xFFB91C1C), size: 48),
+              const Icon(Icons.videocam_off_outlined, color: AppColors.danger, size: 40),
               const SizedBox(height: 12),
-              Text(
-                errText,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14),
-              ),
+              Text(errText, textAlign: TextAlign.center, style: AppTextStyles.body),
               const SizedBox(height: 16),
               ElevatedButton.icon(
                 onPressed: _initializeHardware,
-                icon: const Icon(Icons.refresh),
+                icon: const Icon(Icons.refresh_rounded),
                 label: Text(l10n.get('retryCamera')),
               ),
             ],
@@ -370,7 +363,7 @@ class _CameraCaptureScreenState extends ConsumerState<CameraCaptureScreen> {
 
     if (_isCameraInitializing || _cameraController == null || !_cameraController!.value.isInitialized) {
       return const Center(
-        child: CircularProgressIndicator(color: Color(0xFF1D4ED8)),
+        child: CircularProgressIndicator(color: Colors.white),
       );
     }
 
@@ -390,62 +383,61 @@ class _CameraCaptureScreenState extends ConsumerState<CameraCaptureScreen> {
           ),
         ),
 
-        // Simple High-Contrast GPS Status Pill
+        // Compact Translucent Dark GPS Overlay Pill
         Positioned(
-          top: 12,
-          left: 12,
-          right: 12,
+          top: 14,
+          left: 14,
+          right: 14,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.94),
-              borderRadius: BorderRadius.circular(10),
+              color: Colors.black.withOpacity(0.68),
+              borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(
                 color: _isLoadingGps
-                    ? const Color(0xFFCBD5E1)
+                    ? Colors.white24
                     : isAccuracyGood
-                        ? const Color(0xFF15803D)
-                        : const Color(0xFFB45309),
-                width: 1.5,
+                        ? const Color(0xFF4ADE80)
+                        : const Color(0xFFFBBF24),
               ),
             ),
             child: Row(
               children: [
                 Icon(
-                  Icons.gps_fixed,
-                  size: 18,
+                  Icons.gps_fixed_rounded,
+                  size: 16,
                   color: _isLoadingGps
-                      ? const Color(0xFF475569)
+                      ? Colors.white70
                       : isAccuracyGood
-                          ? const Color(0xFF15803D)
-                          : const Color(0xFFB45309),
+                          ? const Color(0xFF4ADE80)
+                          : const Color(0xFFFBBF24),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: _isLoadingGps
                       ? Text(
                           l10n.get('acquiringGps'),
-                          style: const TextStyle(color: Color(0xFF0F172A), fontSize: 12, fontWeight: FontWeight.w600),
+                          style: const TextStyle(color: Colors.white, fontSize: 12),
                         )
                       : _gpsErrorMessage != null
                           ? Text(
                               _gpsErrorMessage!,
-                              style: const TextStyle(color: Color(0xFFB91C1C), fontSize: 12, fontWeight: FontWeight.w600),
+                              style: const TextStyle(color: Color(0xFFFCA5A5), fontSize: 12),
                             )
                           : Text(
-                              '${_currentPosition!.latitude.toStringAsFixed(5)}, ${_currentPosition!.longitude.toStringAsFixed(5)} • ±${_currentPosition!.accuracy.toStringAsFixed(1)}m (${isAccuracyGood ? l10n.get('goodAccuracy') : l10n.get('lowAccuracy')})',
+                              '${_currentPosition!.latitude.toStringAsFixed(5)}, ${_currentPosition!.longitude.toStringAsFixed(5)}  •  ±${_currentPosition!.accuracy.toStringAsFixed(1)}m',
                               style: const TextStyle(
-                                color: Color(0xFF0F172A),
+                                color: Colors.white,
                                 fontSize: 12,
-                                fontFamily: 'monospace',
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.refresh, color: Color(0xFF1D4ED8), size: 20),
+                  icon: const Icon(Icons.refresh_rounded, color: Colors.white, size: 19),
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                   tooltip: l10n.get('refreshGps'),
                   onPressed: _fetchGpsLocation,
                 ),
@@ -454,63 +446,67 @@ class _CameraCaptureScreenState extends ConsumerState<CameraCaptureScreen> {
           ),
         ),
 
-        // Bottom Capture Button
+        // Bottom Camera Shutter Dock
         Positioned(
-          bottom: 24,
-          left: 16,
-          right: 16,
-          child: Column(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.92),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
+          bottom: 0,
+          left: 0,
+          right: 0,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 26),
+            decoration: BoxDecoration(
+              color: Colors.black.withOpacity(0.62),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
                   widget.wardName,
                   style: const TextStyle(
-                    color: Color(0xFF0F172A),
+                    color: Colors.white,
                     fontSize: 12,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              Semantics(
-                button: true,
-                label: l10n.get('tapCapture'),
-                child: GestureDetector(
-                  onTap: () => _capturePhoto(l10n),
-                  child: Container(
-                    width: 72,
-                    height: 72,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: widget.isCheckIn ? const Color(0xFF1D4ED8) : const Color(0xFFB91C1C),
-                      border: Border.all(color: Colors.white, width: 4),
+                const SizedBox(height: 14),
+                Semantics(
+                  button: true,
+                  label: l10n.get('tapCapture'),
+                  child: GestureDetector(
+                    onTap: () => _capturePhoto(l10n),
+                    child: Container(
+                      width: 72,
+                      height: 72,
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 3),
+                      ),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: widget.isCheckIn ? Colors.white : AppColors.danger,
+                        ),
+                        child: Icon(
+                          Icons.camera_alt_rounded,
+                          color: widget.isCheckIn ? AppColors.primary : Colors.white,
+                          size: 28,
+                        ),
+                      ),
                     ),
-                    child: const Icon(Icons.camera_alt, color: Colors.white, size: 32),
                   ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.92),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
+                const SizedBox(height: 8),
+                Text(
                   l10n.get('tapCapture'),
                   style: const TextStyle(
-                    color: Color(0xFF0F172A),
+                    color: Colors.white70,
                     fontSize: 11,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.4,
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ],
@@ -526,10 +522,62 @@ class _CameraCaptureScreenState extends ConsumerState<CameraCaptureScreen> {
     final percent = uploadProgress != null ? (uploadProgress * 100).clamp(0, 100).toInt() : null;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16.0),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          SurfaceCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
+                  child: Image.file(
+                    File(_capturedFile!.path),
+                    height: 320,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.isCheckIn ? l10n.get('liveCheckInTitle') : l10n.get('liveCheckOutTitle'),
+                        style: AppTextStyles.cardTitle,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        formattedTime,
+                        style: AppTextStyles.caption.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      if (_currentPosition != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          '${_currentPosition!.latitude.toStringAsFixed(5)}, ${_currentPosition!.longitude.toStringAsFixed(5)} (±${_currentPosition!.accuracy.toStringAsFixed(1)}m)',
+                          style: const TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 6),
+                      StatusBadge.info(widget.wardName),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
           NextStepGuidanceCard(
             decision: GuidanceEngine.evaluate(
               GuidanceInput(
@@ -546,72 +594,13 @@ class _CameraCaptureScreenState extends ConsumerState<CameraCaptureScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 12),
-
-          // Preview Image Container with Crisp Geo-stamp Caption
-          Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFCBD5E1)),
-              color: Colors.white,
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Image.file(
-                  File(_capturedFile!.path),
-                  height: 300,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                ),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  color: const Color(0xFFF8FAFC),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.isCheckIn ? l10n.get('liveCheckInTitle') : l10n.get('liveCheckOutTitle'),
-                        style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13, fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        formattedTime,
-                        style: const TextStyle(color: Color(0xFF475569), fontSize: 12),
-                      ),
-                      if (_currentPosition != null)
-                        Text(
-                          'GPS: ${_currentPosition!.latitude.toStringAsFixed(5)}, ${_currentPosition!.longitude.toStringAsFixed(5)} (±${_currentPosition!.accuracy.toStringAsFixed(1)}m)',
-                          style: const TextStyle(
-                            color: Color(0xFF0F172A),
-                            fontSize: 12,
-                            fontFamily: 'monospace',
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      Text(
-                        widget.wardName,
-                        style: const TextStyle(color: Color(0xFF1D4ED8), fontSize: 12, fontWeight: FontWeight.bold),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
           const SizedBox(height: 14),
 
-          if (_isSubmitting)
-            Container(
-              margin: const EdgeInsets.only(bottom: 14),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFEFF6FF),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFBFDBFE)),
-              ),
+          if (_isSubmitting) ...[
+            SurfaceCard(
+              color: AppColors.infoBg,
+              borderColor: AppColors.infoBorder,
+              padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -620,62 +609,42 @@ class _CameraCaptureScreenState extends ConsumerState<CameraCaptureScreen> {
                         ? '${l10n.get('uploadingPct')} ($percent%)...'
                         : l10n.get('uploading'),
                     style: const TextStyle(
-                      color: Color(0xFF0F172A),
+                      color: AppColors.primary,
                       fontSize: 13,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   const SizedBox(height: 8),
-                  LinearProgressIndicator(
-                    value: uploadProgress,
-                    backgroundColor: const Color(0xFFDBEAFE),
-                    color: const Color(0xFF1D4ED8),
-                  ),
-                ],
-              ),
-            ),
-
-          if (_submissionErrorMessage != null)
-            Container(
-              margin: const EdgeInsets.only(bottom: 14),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFEF2F2),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFFCA5A5)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.error_outline, color: Color(0xFFB91C1C), size: 20),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _submissionErrorMessage!,
-                      style: const TextStyle(color: Color(0xFF7F1D1D), fontSize: 12, fontWeight: FontWeight.w600),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: uploadProgress,
+                      minHeight: 5,
+                      backgroundColor: Colors.white,
+                      color: AppColors.primary,
                     ),
                   ),
                 ],
               ),
             ),
+            const SizedBox(height: 14),
+          ],
+
+          if (_submissionErrorMessage != null) ...[
+            NoticeBanner.danger(_submissionErrorMessage!),
+            const SizedBox(height: 14),
+          ],
 
           Row(
             children: [
               Expanded(
                 flex: 2,
                 child: SizedBox(
-                  height: 52,
+                  height: 50,
                   child: OutlinedButton.icon(
                     onPressed: _isSubmitting ? null : _retakePhoto,
-                    icon: const Icon(Icons.refresh),
-                    label: Text(
-                      l10n.get('retake'),
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF0F172A),
-                      side: const BorderSide(color: Color(0xFFCBD5E1)),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: Text(l10n.get('retake')),
                   ),
                 ),
               ),
@@ -683,7 +652,7 @@ class _CameraCaptureScreenState extends ConsumerState<CameraCaptureScreen> {
               Expanded(
                 flex: 3,
                 child: SizedBox(
-                  height: 52,
+                  height: 50,
                   child: ElevatedButton.icon(
                     onPressed: _isSubmitting ? null : () => _confirmAndSubmit(l10n),
                     icon: _isSubmitting
@@ -692,20 +661,16 @@ class _CameraCaptureScreenState extends ConsumerState<CameraCaptureScreen> {
                             height: 18,
                             child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                           )
-                        : const Icon(Icons.cloud_upload_rounded),
+                        : const Icon(Icons.check_rounded, size: 20),
                     label: Text(
                       _isSubmitting
                           ? (percent != null ? '$percent%...' : l10n.get('uploading'))
                           : widget.isCheckIn
                               ? l10n.get('confirmCheckIn')
                               : l10n.get('confirmCheckOut'),
-                      style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: widget.isCheckIn ? const Color(0xFF15803D) : const Color(0xFFB91C1C),
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      backgroundColor: widget.isCheckIn ? AppColors.success : AppColors.danger,
                     ),
                   ),
                 ),

@@ -15,6 +15,12 @@ import { AppConfig } from '../config/appConfig';
 import { AppLang, LANGUAGE_LABELS, t } from '../i18n/translations';
 import { evaluateGuidance } from '../guidance/guidanceEngine';
 import { NextStepGuidanceCard } from '../components/NextStepGuidanceCard';
+import {
+  NoticeStrip,
+  SegmentedControl,
+  SurfaceCard,
+} from '../components/UiPrimitives';
+import { Colors, Radius } from '../theme/tokens';
 
 export function LoginScreen() {
   const {
@@ -73,58 +79,52 @@ export function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.scroll}>
-        {/* Language Switcher */}
-        <View style={styles.langRow}>
-          {(['en', 'mr', 'kn'] as AppLang[]).map((code) => {
-            const active = language === code;
-            return (
-              <TouchableOpacity
-                key={code}
-                onPress={() => setLanguage(code)}
-                style={[styles.langBtn, active && styles.langBtnActive]}
-              >
-                <Text style={[styles.langText, active && styles.langTextActive]}>
-                  {LANGUAGE_LABELS[code]}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <SegmentedControl<AppLang>
+          value={language}
+          onChange={setLanguage}
+          options={(['en', 'mr', 'kn'] as AppLang[]).map((code) => ({
+            value: code,
+            label: LANGUAGE_LABELS[code],
+          }))}
+        />
+
+        {/* Institutional Brand Header */}
+        <View style={styles.brandRow}>
+          <View style={styles.brandMark}>
+            <View style={styles.pinHead} />
+            <View style={styles.pinDot} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.brandTitle}>{t(language, 'appTitle')}</Text>
+            <Text style={styles.brandSub}>{t(language, 'municipality')}</Text>
+          </View>
         </View>
 
-        {/* Brand Header */}
-        <View style={styles.brandBox}>
-          <Text style={styles.brandTitle}>{t(language, 'appTitle')}</Text>
-          <Text style={styles.brandSub}>{t(language, 'municipality')}</Text>
-        </View>
-
-        {/* Visible Active Server URL / First-Launch Setup Trigger */}
-        <TouchableOpacity
-          onPress={() => {
-            setServerError(null);
-            setServerModalOpen(true);
-          }}
-          style={[styles.serverBox, !isServerSet && styles.serverBoxUnconfigured]}
-        >
-          <Text style={[styles.serverLabel, !isServerSet && styles.serverLabelWarn]}>
-            {t(language, 'serverSettingsBtn')}
-          </Text>
-          <Text style={[styles.serverVal, !isServerSet && styles.serverValWarn]}>
-            {isServerSet ? serverUrl : t(language, 'serverNotConfigured')}
-          </Text>
-        </TouchableOpacity>
-
-        <NextStepGuidanceCard decision={decision} showMuteControl={false} />
-
-        {(localError || authError) && (
-          <View style={styles.errorBox}>
-            <Text style={styles.errorText}>{localError || authError}</Text>
+        {!isServerSet && (
+          <View style={{ marginBottom: 14 }}>
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => {
+                setServerError(null);
+                setServerModalOpen(true);
+              }}
+            >
+              <NoticeStrip text={t(language, 'serverNotConfigured')} tone="warning" />
+            </TouchableOpacity>
           </View>
         )}
 
-        {/* Sign In Card */}
-        <View style={styles.card}>
+        {(localError || authError) && (
+          <View style={{ marginBottom: 14 }}>
+            <NoticeStrip text={localError || authError || ''} tone="danger" />
+          </View>
+        )}
+
+        {/* Main Sign In Card */}
+        <SurfaceCard style={styles.formCard}>
           <Text style={styles.cardTitle}>{t(language, 'signInTitle')}</Text>
+          <Text style={styles.cardSub}>{t(language, 'autoSavedHint')}</Text>
 
           <Text style={styles.label}>{t(language, 'username')}</Text>
           <TextInput
@@ -132,8 +132,8 @@ export function LoginScreen() {
             onChangeText={setUsername}
             autoCapitalize="none"
             autoCorrect={false}
-            placeholder="emp_5"
-            placeholderTextColor="#94A3B8"
+            placeholder="emp_rahul"
+            placeholderTextColor={Colors.textMuted}
             style={styles.input}
           />
 
@@ -142,12 +142,13 @@ export function LoginScreen() {
             value={password}
             onChangeText={setPassword}
             secureTextEntry
-            placeholder="••••••"
-            placeholderTextColor="#94A3B8"
+            placeholder="••••••••"
+            placeholderTextColor={Colors.textMuted}
             style={styles.input}
           />
 
           <TouchableOpacity
+            activeOpacity={0.85}
             onPress={handleLogin}
             disabled={isLoadingAuth}
             style={[styles.primaryBtn, isLoadingAuth && styles.btnDisabled]}
@@ -158,7 +159,24 @@ export function LoginScreen() {
               <Text style={styles.primaryBtnText}>{t(language, 'signInBtn')}</Text>
             )}
           </TouchableOpacity>
+        </SurfaceCard>
+
+        <View style={{ marginTop: 14 }}>
+          <NextStepGuidanceCard decision={decision} showMuteControl={false} />
         </View>
+
+        <TouchableOpacity
+          activeOpacity={0.7}
+          onPress={() => {
+            setServerError(null);
+            setServerModalOpen(true);
+          }}
+          style={styles.serverFooter}
+        >
+          <Text style={styles.serverFooterText} numberOfLines={1}>
+            {t(language, 'serverSettingsBtn')}: {isServerSet ? serverUrl : t(language, 'serverNotConfigured')}
+          </Text>
+        </TouchableOpacity>
       </ScrollView>
 
       {/* Server Settings Modal */}
@@ -175,7 +193,7 @@ export function LoginScreen() {
               autoCapitalize="none"
               autoCorrect={false}
               placeholder={AppConfig.placeholderUrl}
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={Colors.textMuted}
               style={styles.input}
             />
             {serverError && <Text style={styles.errorText}>{serverError}</Text>}
@@ -209,107 +227,129 @@ export function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FFFFFF' },
-  scroll: { padding: 16, paddingBottom: 32 },
-  langRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
-  langBtn: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 8,
-    paddingVertical: 8,
+  safe: { flex: 1, backgroundColor: Colors.canvas },
+  scroll: { padding: 20, paddingBottom: 36 },
+  brandRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    marginTop: 24,
+    marginBottom: 20,
+    gap: 14,
   },
-  langBtnActive: { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' },
-  langText: { fontSize: 13, fontWeight: '600', color: '#0F172A' },
-  langTextActive: { color: '#FFFFFF' },
-  brandBox: { alignItems: 'center', marginBottom: 14 },
-  brandTitle: { fontSize: 22, fontWeight: '700', color: '#0F172A' },
-  brandSub: { fontSize: 12, fontWeight: '600', color: '#475569', marginTop: 4 },
-  serverBox: {
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 12,
-    backgroundColor: '#F8FAFC',
-  },
-  serverBoxUnconfigured: {
-    borderColor: '#F59E0B',
-    backgroundColor: '#FFFBEB',
-  },
-  serverLabel: { fontSize: 11, fontWeight: '700', color: '#475569' },
-  serverLabelWarn: { color: '#92400E' },
-  serverVal: { fontSize: 12, fontWeight: '600', color: '#0F172A', marginTop: 2 },
-  serverValWarn: { color: '#B45309' },
-  errorBox: {
-    backgroundColor: '#FEF2F2',
-    borderWidth: 1,
-    borderColor: '#FCA5A5',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 12,
-  },
-  errorText: { color: '#991B1B', fontSize: 12, fontWeight: '600' },
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
+  brandMark: {
+    width: 48,
+    height: 48,
     borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  cardTitle: { fontSize: 16, fontWeight: '700', color: '#0F172A', marginBottom: 12 },
-  label: { fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 4 },
+  pinHead: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 2.2,
+    borderColor: '#FFFFFF',
+  },
+  pinDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: '#FFFFFF',
+    position: 'absolute',
+  },
+  brandTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+    letterSpacing: -0.4,
+  },
+  brandSub: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  formCard: { padding: 20 },
+  cardTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  cardSub: {
+    fontSize: 12,
+    color: Colors.textMuted,
+    marginTop: 3,
+    marginBottom: 16,
+  },
+  label: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+    marginBottom: 6,
+  },
   input: {
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: '#0F172A',
-    backgroundColor: '#FFFFFF',
-    marginBottom: 12,
+    borderColor: Colors.borderStrong,
+    borderRadius: Radius.md,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    color: Colors.textPrimary,
+    backgroundColor: Colors.surfaceSubtle,
+    marginBottom: 14,
   },
   primaryBtn: {
-    backgroundColor: '#1D4ED8',
-    borderRadius: 10,
-    minHeight: 48,
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.md,
+    minHeight: 50,
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: 4,
   },
   btnDisabled: { opacity: 0.6 },
-  primaryBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  primaryBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
+  serverFooter: {
+    marginTop: 18,
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  serverFooterText: {
+    fontSize: 12,
+    color: Colors.textMuted,
+    fontWeight: '500',
+  },
+  errorText: { color: Colors.danger, fontSize: 12, fontWeight: '600', marginBottom: 8 },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15,23,42,0.5)',
+    backgroundColor: 'rgba(15,23,42,0.45)',
     justifyContent: 'center',
-    padding: 16,
+    padding: 20,
   },
   modalCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 16,
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 18,
   },
-  modalTitle: { fontSize: 16, fontWeight: '700', color: '#0F172A', marginBottom: 6 },
-  modalHint: { fontSize: 12, color: '#475569', lineHeight: 18, marginBottom: 12 },
-  modalActions: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  modalTitle: { fontSize: 16, fontWeight: '700', color: Colors.textPrimary, marginBottom: 6 },
+  modalHint: { fontSize: 12, color: Colors.textSecondary, lineHeight: 18, marginBottom: 14 },
+  modalActions: { flexDirection: 'row', gap: 8, marginTop: 6 },
   secondaryBtn: {
     flex: 1,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 8,
+    borderColor: Colors.borderStrong,
+    borderRadius: Radius.md,
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  secondaryBtnText: { fontSize: 12, fontWeight: '700', color: '#0F172A' },
+  secondaryBtnText: { fontSize: 12, fontWeight: '600', color: Colors.textPrimary },
   saveBtn: {
     flex: 1,
-    backgroundColor: '#1D4ED8',
-    borderRadius: 8,
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.md,
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',

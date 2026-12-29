@@ -4,11 +4,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
 import { AppHeader } from '../components/AppHeader';
 import { NextStepGuidanceCard } from '../components/NextStepGuidanceCard';
+import {
+  InitialsAvatar,
+  SegmentedControl,
+  StatusBadge,
+  SurfaceCard,
+} from '../components/UiPrimitives';
 import { evaluateGuidance } from '../guidance/guidanceEngine';
-import { t } from '../i18n/translations';
+import { AppLang, LANGUAGE_LABELS, t } from '../i18n/translations';
+import { Colors, Radius } from '../theme/tokens';
 
 export function NonFieldRoleScreen() {
-  const { user, language, logout } = useApp();
+  const { user, language, setLanguage, logout } = useApp();
+  const fullName = user?.fullName || user?.username || 'User';
 
   const decision = evaluateGuidance({
     userId: user?.id,
@@ -21,17 +29,36 @@ export function NonFieldRoleScreen() {
     <SafeAreaView style={styles.safe}>
       <AppHeader />
       <ScrollView contentContainerStyle={styles.scroll}>
-        <View style={styles.card}>
-          <Text style={styles.name}>{user?.fullName || user?.username || ''}</Text>
-          <Text style={styles.role}>{user?.roles?.join(', ') || ''}</Text>
+        <SegmentedControl<AppLang>
+          value={language}
+          onChange={setLanguage}
+          options={(['en', 'mr', 'kn'] as AppLang[]).map((code) => ({
+            value: code,
+            label: LANGUAGE_LABELS[code],
+          }))}
+        />
+
+        <SurfaceCard style={styles.card}>
+          <View style={styles.topRow}>
+            <InitialsAvatar name={fullName} size={46} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.name}>{fullName}</Text>
+              <View style={{ marginTop: 4 }}>
+                <StatusBadge label={user?.roles?.join(', ') || ''} tone="info" />
+              </View>
+            </View>
+          </View>
+
           <View style={styles.infoBox}>
             <Text style={styles.infoText}>{t(language, 'nonFieldBanner')}</Text>
           </View>
+        </SurfaceCard>
+
+        <View style={{ marginTop: 14 }}>
+          <NextStepGuidanceCard decision={decision} showMuteControl={false} />
         </View>
 
-        <NextStepGuidanceCard decision={decision} showMuteControl={false} />
-
-        <TouchableOpacity onPress={logout} style={styles.logoutBtn}>
+        <TouchableOpacity activeOpacity={0.8} onPress={logout} style={styles.logoutBtn}>
           <Text style={styles.logoutText}>{t(language, 'logoutBtn')}</Text>
         </TouchableOpacity>
       </ScrollView>
@@ -40,32 +67,28 @@ export function NonFieldRoleScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FFFFFF' },
-  scroll: { padding: 16 },
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-  },
-  name: { fontSize: 17, fontWeight: '700', color: '#0F172A' },
-  role: { fontSize: 12, fontWeight: '700', color: '#1D4ED8', marginTop: 4, marginBottom: 12 },
+  safe: { flex: 1, backgroundColor: Colors.canvas },
+  scroll: { padding: 16, paddingBottom: 32 },
+  card: { marginTop: 16, padding: 18 },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 },
+  name: { fontSize: 17, fontWeight: '700', color: Colors.textPrimary },
   infoBox: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: Colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 8,
+    borderColor: Colors.border,
+    borderRadius: Radius.md,
     padding: 12,
   },
-  infoText: { fontSize: 13, color: '#334155', lineHeight: 19 },
+  infoText: { fontSize: 13, color: Colors.textSecondary, lineHeight: 19 },
   logoutBtn: {
-    backgroundColor: '#DC2626',
-    borderRadius: 10,
+    marginTop: 18,
+    backgroundColor: Colors.dangerBg,
+    borderWidth: 1,
+    borderColor: Colors.dangerBorder,
+    borderRadius: Radius.md,
     minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  logoutText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  logoutText: { color: Colors.danger, fontSize: 14, fontWeight: '700' },
 });

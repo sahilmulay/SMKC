@@ -12,10 +12,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Location from 'expo-location';
 import { useApp } from '../context/AppContext';
-import { apiClient } from '../api/client';
+import { ApiError, apiClient } from '../api/client';
+import { offlineQueue } from '../storage/offlineQueue';
 import { evaluateGuidance, resolveGuidanceRole } from '../guidance/guidanceEngine';
 import { NextStepGuidanceCard } from '../components/NextStepGuidanceCard';
+import { NoticeStrip, SurfaceCard } from '../components/UiPrimitives';
 import { t } from '../i18n/translations';
+import { Colors, Radius } from '../theme/tokens';
 
 interface Props {
   isCheckIn: boolean;
@@ -23,12 +26,12 @@ interface Props {
 }
 
 export function CameraCaptureScreen({ isCheckIn, onClose }: Props) {
-  const { user, language, refreshAttendance, markJustCheckedIn } = useApp();
+  const { user, language, refreshAttendance, markJustCheckedIn, refreshPendingSyncCount } = useApp();
   const [camPermission, requestCamPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView | null>(null);
 
   const [photoUri, setPhotoUri] = useState<string | null>(null);
-  const [coords, setCoords] = useState<{ lat: number; lng: number; acc: number } | null>(null);
+  const [coords, setCoords] = useState<{ lat: number; lng: number; acc: number; isMock: boolean } | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [isLoadingGps, setIsLoadingGps] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -51,6 +54,7 @@ export function CameraCaptureScreen({ isCheckIn, onClose }: Props) {
         lat: pos.coords.latitude,
         lng: pos.coords.longitude,
         acc: pos.coords.accuracy ?? 25,
+        isMock: Boolean(pos.mocked),
       });
     } catch {
       setGpsError(t(language, 'gGpsOffText'));
@@ -85,6 +89,7 @@ export function CameraCaptureScreen({ isCheckIn, onClose }: Props) {
 
     setIsSubmitting(true);
     setSubmitError(null);
+    const deviceTimestamp = new Date().toISOString();
     try {
       await apiClient.submitAttendancePhoto({
         isCheckIn,
@@ -92,6 +97,8 @@ export function CameraCaptureScreen({ isCheckIn, onClose }: Props) {
         latitude: coords.lat,
         longitude: coords.lng,
         accuracy: coords.acc,
+        isMock: coords.isMock,
+        deviceTimestamp,
       });
       if (isCheckIn) {
         markJustCheckedIn();
@@ -99,6 +106,20 @@ export function CameraCaptureScreen({ isCheckIn, onClose }: Props) {
       await refreshAttendance();
       onClose(true);
     } catch (err) {
+      if (err instanceof ApiError && (err.code === 'NETWORK_OFFLINE' || err.code === 'NETWORK_TIMEOUT')) {
+        await offlineQueue.enqueueAttendance({
+          isCheckIn,
+          photoUri,
+          latitude: coords.lat,
+          longitude: coords.lng,
+          accuracy: coords.acc,
+          isMock: coords.isMock,
+          deviceTimestamp,
+        });
+        await refreshPendingSyncCount();
+        onClose(true);
+        return;
+      }
       setSubmitError(err instanceof Error ? err.message : 'Upload failed.');
       setIsSubmitting(false);
     }
@@ -117,8 +138,12 @@ export function CameraCaptureScreen({ isCheckIn, onClose }: Props) {
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => onClose(false)} style={styles.backBtn}>
-          <Text style={styles.backText}>←</Text>
+        <TouchableOpacity
+          activeOpacity={0.7}
+          onPress={() => onClose(false)}
+          style={styles.backBtn}
+        >
+          <Text style={styles.backText}>‹</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>
           {isCheckIn ? t(language, 'cameraTitleCheckIn') : t(language, 'cameraTitleCheckOut')}
@@ -126,30 +151,42 @@ export function CameraCaptureScreen({ isCheckIn, onClose }: Props) {
       </View>
 
       <ScrollView contentContainerStyle={styles.body}>
-        <NextStepGuidanceCard decision={decision} />
-
         {/* GPS Status */}
-        <View style={styles.gpsBox}>
-          <Text style={styles.gpsText}>
-            {isLoadingGps
-              ? t(language, 'acquiringGps')
-              : coords
-              ? `GPS: ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)} (±${Math.round(coords.acc)}m)`
-              : gpsError || t(language, 'gGpsOffText')}
-          </Text>
-          <TouchableOpacity onPress={fetchGps}>
-            <Text style={styles.refreshLink}>{t(language, 'refreshBtn')}</Text>
-          </TouchableOpacity>
-        </View>
+        <SurfaceCard style={styles.gpsCard}>
+          <View style={styles.gpsRow}>
+            <View
+              style={[
+                styles.gpsDot,
+                {
+                  backgroundColor: isLoadingGps
+                    ? Colors.warning
+                    : coords
+                    ? Colors.success
+                    : Colors.danger,
+                },
+              ]}
+            />
+            <Text style={styles.gpsText}>
+              {isLoadingGps
+                ? t(language, 'acquiringGps')
+                : coords
+                ? `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}  •  ±${Math.round(coords.acc)}m`
+                : gpsError || t(language, 'gGpsOffText')}
+            </Text>
+            <TouchableOpacity onPress={fetchGps}>
+              <Text style={styles.refreshLink}>{t(language, 'refreshBtn')}</Text>
+            </TouchableOpacity>
+          </View>
+        </SurfaceCard>
 
         {/* Camera or Captured Photo Preview */}
         {!camPermission?.granted ? (
-          <View style={styles.permBox}>
+          <SurfaceCard style={styles.permCard}>
             <Text style={styles.permText}>{t(language, 'gPermCamText')}</Text>
             <TouchableOpacity onPress={requestCamPermission} style={styles.grantBtn}>
               <Text style={styles.btnText}>{t(language, 'grantBtn')}</Text>
             </TouchableOpacity>
-          </View>
+          </SurfaceCard>
         ) : photoUri ? (
           <View style={styles.previewWrap}>
             <Image source={{ uri: photoUri }} style={styles.previewImg} />
@@ -160,23 +197,29 @@ export function CameraCaptureScreen({ isCheckIn, onClose }: Props) {
           </View>
         )}
 
-        {submitError && (
-          <View style={styles.errorBox}>
-            <Text style={styles.errorText}>{submitError}</Text>
+        {submitError ? (
+          <View style={{ marginBottom: 12 }}>
+            <NoticeStrip text={submitError} tone="danger" />
           </View>
-        )}
+        ) : null}
 
         {!photoUri ? (
           <TouchableOpacity
+            activeOpacity={0.85}
             onPress={handleCapture}
             disabled={!camPermission?.granted}
-            style={[styles.captureBtn, !camPermission?.granted && styles.disabled]}
+            style={[
+              styles.captureBtn,
+              !isCheckIn && styles.captureCheckOutBtn,
+              !camPermission?.granted && styles.disabled,
+            ]}
           >
             <Text style={styles.btnText}>{t(language, 'captureBtn')}</Text>
           </TouchableOpacity>
         ) : (
           <View style={styles.actionRow}>
             <TouchableOpacity
+              activeOpacity={0.75}
               onPress={() => setPhotoUri(null)}
               disabled={isSubmitting}
               style={styles.retakeBtn}
@@ -184,6 +227,7 @@ export function CameraCaptureScreen({ isCheckIn, onClose }: Props) {
               <Text style={styles.retakeText}>{t(language, 'retakeBtn')}</Text>
             </TouchableOpacity>
             <TouchableOpacity
+              activeOpacity={0.85}
               onPress={handleConfirm}
               disabled={isSubmitting}
               style={[styles.confirmBtn, !isCheckIn && styles.confirmCheckOutBtn]}
@@ -198,107 +242,134 @@ export function CameraCaptureScreen({ isCheckIn, onClose }: Props) {
             </TouchableOpacity>
           </View>
         )}
+
+        <View style={{ marginTop: 14 }}>
+          <NextStepGuidanceCard decision={decision} />
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FFFFFF' },
+  safe: { flex: 1, backgroundColor: Colors.canvas },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    backgroundColor: Colors.surface,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: Colors.border,
   },
-  backBtn: { paddingRight: 12 },
-  backText: { fontSize: 22, fontWeight: '700', color: '#0F172A' },
-  headerTitle: { fontSize: 16, fontWeight: '700', color: '#0F172A' },
+  backBtn: {
+    paddingRight: 12,
+    paddingVertical: 2,
+  },
+  backText: {
+    fontSize: 28,
+    fontWeight: '400',
+    color: Colors.textPrimary,
+    lineHeight: 28,
+  },
+  headerTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
   body: { padding: 16, paddingBottom: 32 },
-  gpsBox: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 8,
-    padding: 10,
+  gpsCard: {
+    padding: 12,
     marginBottom: 12,
   },
-  gpsText: { fontSize: 12, fontWeight: '600', color: '#0F172A', flex: 1 },
-  refreshLink: { fontSize: 12, fontWeight: '700', color: '#1D4ED8', marginLeft: 8 },
-  permBox: {
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 12,
+  gpsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  gpsDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  gpsText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textPrimary,
+    flex: 1,
+    fontVariant: ['tabular-nums'],
+  },
+  refreshLink: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.primary,
+    marginLeft: 8,
+  },
+  permCard: {
     padding: 20,
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 14,
   },
-  permText: { fontSize: 13, color: '#334155', marginBottom: 12, textAlign: 'center' },
+  permText: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    marginBottom: 12,
+    textAlign: 'center',
+  },
   grantBtn: {
-    backgroundColor: '#1D4ED8',
-    borderRadius: 8,
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.md,
     paddingHorizontal: 20,
     paddingVertical: 10,
   },
   cameraWrap: {
-    height: 340,
-    borderRadius: 12,
+    height: 360,
+    borderRadius: Radius.lg,
     overflow: 'hidden',
     backgroundColor: '#000000',
+    borderWidth: 1,
+    borderColor: Colors.border,
     marginBottom: 14,
   },
   camera: { flex: 1 },
   previewWrap: {
-    height: 340,
-    borderRadius: 12,
+    height: 360,
+    borderRadius: Radius.lg,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: Colors.border,
     marginBottom: 14,
   },
   previewImg: { width: '100%', height: '100%', resizeMode: 'cover' },
-  errorBox: {
-    backgroundColor: '#FEF2F2',
-    borderWidth: 1,
-    borderColor: '#FCA5A5',
-    borderRadius: 8,
-    padding: 10,
-    marginBottom: 12,
-  },
-  errorText: { fontSize: 12, fontWeight: '600', color: '#991B1B' },
   captureBtn: {
-    backgroundColor: '#1D4ED8',
-    borderRadius: 10,
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.md,
     minHeight: 52,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  captureCheckOutBtn: { backgroundColor: Colors.danger },
   disabled: { opacity: 0.5 },
   actionRow: { flexDirection: 'row', gap: 10 },
   retakeBtn: {
     flex: 1,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 10,
+    borderColor: Colors.borderStrong,
+    borderRadius: Radius.md,
     minHeight: 50,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.surface,
   },
-  retakeText: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
+  retakeText: { fontSize: 14, fontWeight: '600', color: Colors.textPrimary },
   confirmBtn: {
     flex: 2,
-    backgroundColor: '#15803D',
-    borderRadius: 10,
+    backgroundColor: Colors.success,
+    borderRadius: Radius.md,
     minHeight: 50,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  confirmCheckOutBtn: { backgroundColor: '#B91C1C' },
+  confirmCheckOutBtn: { backgroundColor: Colors.danger },
   btnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
 });

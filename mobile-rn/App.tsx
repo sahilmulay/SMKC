@@ -2,8 +2,10 @@ import React from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import './src/services/backgroundTracking';
 import { AppProvider, useApp } from './src/context/AppContext';
 import { resolveGuidanceRole } from './src/guidance/guidanceEngine';
+import { Colors } from './src/theme/tokens';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { EmployeeDashboardScreen } from './src/screens/EmployeeDashboardScreen';
 import { SupervisorDashboardScreen } from './src/screens/SupervisorDashboardScreen';
@@ -15,7 +17,7 @@ function RootNavigator() {
   if (isBootstrapping) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#1D4ED8" />
+        <ActivityIndicator size="large" color={Colors.primary} />
       </View>
     );
   }
@@ -46,5 +48,10 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  center: {
+    flex: 1,
+    backgroundColor: Colors.canvas,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

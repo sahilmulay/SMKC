@@ -7,8 +7,10 @@ import '../../../core/guidance/guidance_engine.dart';
 import '../../../core/i18n/app_localizations.dart';
 import '../../../core/i18n/language_provider.dart';
 import '../../../core/storage/secure_storage_service.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/app_update_banner.dart';
 import '../../../shared/widgets/next_step_guidance_card.dart';
+import '../../../shared/widgets/ui_components.dart';
 import '../providers/auth_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -64,7 +66,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     final success = await ref.read(authProvider.notifier).login(username, password);
     if (success) {
-      // Trigger Android OS Autofill save prompt as well as in-app encrypted storage save
       TextInput.finishAutofillContext(shouldSave: true);
     } else if (mounted) {
       final authState = ref.read(authProvider);
@@ -72,7 +73,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(msg),
-          backgroundColor: const Color(0xFFB91C1C),
+          backgroundColor: AppColors.danger,
         ),
       );
     }
@@ -85,31 +86,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: Colors.white,
-          title: const Text('Server Settings', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          title: const Text('Server Settings', style: AppTextStyles.cardTitle),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Active Profile: ${AppConfig.environmentLabel}',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF1D4ED8)),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'For Local Wi-Fi testing, connect your phone and Mac to the same Wi-Fi/hotspot and use port 5001.',
-                  style: TextStyle(fontSize: 11, color: Color(0xFF475569)),
-                ),
+                StatusBadge.info('Profile: ${AppConfig.environmentLabel}'),
                 const SizedBox(height: 10),
+                const Text(
+                  'Connect your phone and computer to the same Wi-Fi network and use port 5001.',
+                  style: AppTextStyles.caption,
+                ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: controller,
                   keyboardType: TextInputType.url,
                   decoration: InputDecoration(
                     labelText: 'Backend API Base URL',
-                    hintText: 'http://<MAC_WIFI_IP>:5001/api/v1',
+                    hintText: 'http://<WIFI_IP>:5001/api/v1',
                     errorText: validationError,
-                    border: const OutlineInputBorder(),
                   ),
                   onChanged: (_) {
                     if (validationError != null) {
@@ -117,19 +113,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     }
                   },
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 if (AppConfig.isDevelopment)
                   Wrap(
                     spacing: 6,
                     runSpacing: 6,
                     children: [
                       ActionChip(
-                        avatar: const Icon(Icons.wifi, size: 15, color: Color(0xFF1D4ED8)),
-                        label: const Text('Local Wi-Fi', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                        avatar: const Icon(Icons.wifi_rounded, size: 14, color: AppColors.primary),
+                        label: const Text('Local Wi-Fi', style: TextStyle(fontSize: 11)),
                         onPressed: () {
                           final preset = AppConfig.localWifiBaseUrl.isNotEmpty
                               ? AppConfig.localWifiBaseUrl
-                              : 'http://<MAC_WIFI_IP>:5001/api/v1';
+                              : 'http://<WIFI_IP>:5001/api/v1';
                           setDialogState(() {
                             controller.text = preset;
                             validationError = null;
@@ -144,7 +140,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         }),
                       ),
                       ActionChip(
-                        label: const Text('USB/Local', style: TextStyle(fontSize: 11)),
+                        label: const Text('USB / Local', style: TextStyle(fontSize: 11)),
                         onPressed: () => setDialogState(() {
                           controller.text = AppConfig.usbLocalBaseUrl;
                           validationError = null;
@@ -176,7 +172,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 final candidate = controller.text.trim();
                 if (!AppConfig.isValidBaseUrl(candidate)) {
                   setDialogState(() {
-                    validationError = 'Enter a valid http:// or https:// URL (no placeholders).';
+                    validationError = 'Enter a valid http:// or https:// URL.';
                   });
                   return;
                 }
@@ -184,6 +180,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 if (ctx.mounted) Navigator.pop(ctx);
                 setState(() {});
               },
+              style: ElevatedButton.styleFrom(minimumSize: const Size(80, 40)),
               child: const Text('Save'),
             ),
           ],
@@ -199,329 +196,287 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final l10n = AppStrings(lang);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.canvas,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Language Switcher Row
-              Row(
-                children: AppLang.values.map((option) {
-                  final active = option == lang;
-                  return Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                      child: OutlinedButton(
-                        onPressed: () => ref.read(languageProvider.notifier).setLanguage(option),
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: active ? const Color(0xFF1D4ED8) : Colors.white,
-                          foregroundColor: active ? Colors.white : const Color(0xFF0F172A),
-                          side: BorderSide(
-                            color: active ? const Color(0xFF1D4ED8) : const Color(0xFFCBD5E1),
-                          ),
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Language Switcher
+                  LanguageSegmentedControl(
+                    current: lang,
+                    onChanged: (option) =>
+                        ref.read(languageProvider.notifier).setLanguage(option),
+                  ),
+                  const SizedBox(height: 28),
+
+                  // Institutional Civic Brand Header
+                  Row(
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: AppColors.primary,
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Text(
-                          option.nativeLabel,
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                        child: const Icon(
+                          Icons.location_on_outlined,
+                          color: Colors.white,
+                          size: 26,
                         ),
                       ),
-                    ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 24),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              l10n.get('appTitle'),
+                              style: AppTextStyles.displayTitle,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              l10n.get('municipality'),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
 
-              // Simple Municipal Header
-              Column(
-                children: [
-                  Container(
-                    width: 60,
-                    height: 60,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1D4ED8),
-                      borderRadius: BorderRadius.circular(14),
+                  const AppUpdateBanner(),
+
+                  if (authState.errorMessage != null) ...[
+                    NoticeBanner.danger(
+                      l10n.translateApiCode(authState.errorCode, fallback: authState.errorMessage),
                     ),
-                    child: const Icon(
-                      Icons.location_on_rounded,
-                      color: Colors.white,
-                      size: 34,
+                    const SizedBox(height: 14),
+                  ],
+
+                  // Main Sign-In Surface
+                  SurfaceCard(
+                    padding: const EdgeInsets.all(20),
+                    child: AutofillGroup(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            l10n.get('signInTitle'),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            l10n.get('autoSavedHint'),
+                            style: AppTextStyles.caption,
+                          ),
+                          const SizedBox(height: 18),
+
+                          TextField(
+                            controller: _usernameController,
+                            autofillHints: const [AutofillHints.username],
+                            keyboardType: TextInputType.text,
+                            autocorrect: false,
+                            textInputAction: TextInputAction.next,
+                            style: const TextStyle(color: AppColors.textPrimary, fontSize: 15),
+                            decoration: InputDecoration(
+                              labelText: l10n.get('username'),
+                              prefixIcon: const Icon(Icons.badge_outlined, size: 20),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+
+                          TextField(
+                            controller: _passwordController,
+                            autofillHints: const [AutofillHints.password],
+                            keyboardType: TextInputType.visiblePassword,
+                            obscureText: _obscurePassword,
+                            onSubmitted: (_) => _handleLogin(l10n),
+                            style: const TextStyle(color: AppColors.textPrimary, fontSize: 15),
+                            decoration: InputDecoration(
+                              labelText: l10n.get('password'),
+                              prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
+                              suffixIcon: IconButton(
+                                tooltip: _obscurePassword ? 'Show password' : 'Hide password',
+                                icon: Icon(
+                                  _obscurePassword
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                  size: 20,
+                                ),
+                                onPressed: () =>
+                                    setState(() => _obscurePassword = !_obscurePassword),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+
+                          SizedBox(
+                            height: 50,
+                            child: ElevatedButton(
+                              onPressed: authState.isLoading ? null : () => _handleLogin(l10n),
+                              child: authState.isLoading
+                                  ? const SizedBox(
+                                      height: 20,
+                                      width: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : Text(
+                                      l10n.get('signInBtn'),
+                                      style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                            ),
+                          ),
+
+                          if (_savedCredentials.isNotEmpty) ...[
+                            const SizedBox(height: 18),
+                            const Divider(),
+                            const SizedBox(height: 14),
+                            Text(
+                              l10n.get('savedAccountsTitle'),
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: _savedCredentials.map((cred) {
+                                return InputChip(
+                                  backgroundColor: AppColors.surfaceSubtle,
+                                  side: const BorderSide(color: AppColors.border),
+                                  avatar: const Icon(
+                                    Icons.person_outline_rounded,
+                                    size: 16,
+                                    color: AppColors.primary,
+                                  ),
+                                  label: Text(
+                                    cred.username,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  onPressed: () {
+                                    setState(() {
+                                      _usernameController.text = cred.username;
+                                      _passwordController.text = cred.password;
+                                    });
+                                  },
+                                  deleteIcon: const Icon(
+                                    Icons.close_rounded,
+                                    size: 15,
+                                    color: AppColors.textMuted,
+                                  ),
+                                  onDeleted: () async {
+                                    await ref
+                                        .read(authProvider.notifier)
+                                        .removeSavedCredential(cred.username);
+                                    await _loadSavedCredentials();
+                                  },
+                                );
+                              }).toList(),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: 14),
-                  Text(
-                    l10n.get('appTitle'),
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF0F172A),
+
+                  // Voice Guidance strip kept below the fold for accessibility without crowding the form
+                  NextStepGuidanceCard(
+                    decision: GuidanceEngine.evaluate(
+                      GuidanceInput(
+                        userRole: GuidanceRole.unauthenticated,
+                        language: lang,
+                        screen: GuidanceScreen.login,
+                      ),
                     ),
+                    showMuteControl: false,
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    l10n.get('municipality'),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF334155),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
 
-              const AppUpdateBanner(),
-
-              // Rule-based Next-Step Guidance Card
-              NextStepGuidanceCard(
-                decision: GuidanceEngine.evaluate(
-                  GuidanceInput(
-                    userRole: GuidanceRole.unauthenticated,
-                    language: lang,
-                    screen: GuidanceScreen.login,
-                  ),
-                ),
-                showMuteControl: false,
-              ),
-              const SizedBox(height: 16),
-
-              // Session Expired / Auth Error Banner
-              if (authState.errorMessage != null)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 16),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFFCA5A5)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.error_outline, color: Color(0xFFB91C1C), size: 18),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          l10n.translateApiCode(authState.errorCode, fallback: authState.errorMessage),
-                          style: const TextStyle(color: Color(0xFF7F1D1D), fontSize: 12, fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-              // Plain White Form Container with AutofillGroup
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFCBD5E1)),
-                ),
-                child: AutofillGroup(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        l10n.get('signInTitle'),
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF0F172A),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      TextField(
-                        controller: _usernameController,
-                        autofillHints: const [AutofillHints.username],
-                        keyboardType: TextInputType.text,
-                        autocorrect: false,
-                        textInputAction: TextInputAction.next,
-                        style: const TextStyle(color: Color(0xFF0F172A), fontSize: 15),
-                        decoration: InputDecoration(
-                          labelText: l10n.get('username'),
-                          labelStyle: const TextStyle(color: Color(0xFF475569), fontSize: 13),
-                          prefixIcon: const Icon(Icons.person_outline, color: Color(0xFF475569)),
-                          filled: true,
-                          fillColor: const Color(0xFFF8FAFC),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                  if (kDebugMode && AppConfig.isDevelopment) ...[
+                    const SizedBox(height: 16),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        OutlinedButton(
+                          onPressed: () {
+                            _usernameController.text = 'emp_rahul';
+                            _passwordController.text = 'Field@123';
+                          },
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 36),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(color: Color(0xFF1D4ED8), width: 1.5),
+                          child: Text(
+                            l10n.get('demoAutofill'),
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 14),
-
-                      TextField(
-                        controller: _passwordController,
-                        autofillHints: const [AutofillHints.password],
-                        keyboardType: TextInputType.visiblePassword,
-                        obscureText: _obscurePassword,
-                        onSubmitted: (_) => _handleLogin(l10n),
-                        style: const TextStyle(color: Color(0xFF0F172A), fontSize: 15),
-                        decoration: InputDecoration(
-                          labelText: l10n.get('password'),
-                          labelStyle: const TextStyle(color: Color(0xFF475569), fontSize: 13),
-                          prefixIcon: const Icon(Icons.lock_outline, color: Color(0xFF475569)),
-                          suffixIcon: IconButton(
-                            tooltip: _obscurePassword ? 'Show password' : 'Hide password',
-                            icon: Icon(
-                              _obscurePassword ? Icons.visibility_off : Icons.visibility,
-                              color: const Color(0xFF475569),
-                            ),
-                            onPressed: () {
-                              setState(() {
-                                _obscurePassword = !_obscurePassword;
-                              });
-                            },
+                        OutlinedButton(
+                          onPressed: () {
+                            _usernameController.text = 'sup_sangli';
+                            _passwordController.text = 'Supervisor@123';
+                          },
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 36),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           ),
-                          filled: true,
-                          fillColor: const Color(0xFFF8FAFC),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                          child: const Text(
+                            'Supervisor Demo (sup_sangli)',
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
                           ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(color: Color(0xFF1D4ED8), width: 1.5),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        l10n.get('autoSavedHint'),
-                        style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-                      ),
-                      const SizedBox(height: 16),
-
-                      SizedBox(
-                        height: 52,
-                        child: ElevatedButton(
-                          onPressed: authState.isLoading ? null : () => _handleLogin(l10n),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF1D4ED8),
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                          child: authState.isLoading
-                              ? const SizedBox(
-                                  height: 20,
-                                  width: 20,
-                                  child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                                )
-                              : Text(
-                                  l10n.get('signInBtn'),
-                                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                                ),
-                        ),
-                      ),
-
-                      if (_savedCredentials.isNotEmpty) ...[
-                        const SizedBox(height: 18),
-                        const Divider(height: 1, color: Color(0xFFE2E8F0)),
-                        const SizedBox(height: 12),
-                        Text(
-                          l10n.get('savedAccountsTitle'),
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF334155),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: _savedCredentials.map((cred) {
-                            return InputChip(
-                              backgroundColor: const Color(0xFFF8FAFC),
-                              side: const BorderSide(color: Color(0xFFCBD5E1)),
-                              avatar: const Icon(Icons.key_outlined, size: 15, color: Color(0xFF1D4ED8)),
-                              label: Text(
-                                cred.username,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF0F172A),
-                                ),
-                              ),
-                              onPressed: () {
-                                setState(() {
-                                  _usernameController.text = cred.username;
-                                  _passwordController.text = cred.password;
-                                });
-                              },
-                              deleteIcon: const Icon(Icons.close, size: 15, color: Color(0xFF64748B)),
-                              onDeleted: () async {
-                                await ref.read(authProvider.notifier).removeSavedCredential(cred.username);
-                                await _loadSavedCredentials();
-                              },
-                            );
-                          }).toList(),
                         ),
                       ],
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              if (kDebugMode && AppConfig.isDevelopment)
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 4,
-                  children: [
-                    TextButton(
-                      onPressed: () {
-                        _usernameController.text = 'emp_rahul';
-                        _passwordController.text = 'Field@123';
-                      },
-                      child: Text(
-                        l10n.get('demoAutofill'),
-                        style: const TextStyle(color: Color(0xFF1D4ED8), fontSize: 12, fontWeight: FontWeight.w600),
-                      ),
                     ),
-                    TextButton(
-                      onPressed: () {
-                        _usernameController.text = 'sup_sangli';
-                        _passwordController.text = 'Supervisor@123';
-                      },
-                      child: const Text(
-                        'Dev Demo: Supervisor (sup_sangli)',
-                        style: TextStyle(color: Color(0xFF15803D), fontSize: 12, fontWeight: FontWeight.w600),
+                  ],
+
+                  if (AppConfig.isDevelopment || kDebugMode) ...[
+                    const SizedBox(height: 10),
+                    Center(
+                      child: TextButton.icon(
+                        onPressed: _showServerSettingsDialog,
+                        icon: const Icon(Icons.tune_rounded, size: 14, color: AppColors.textMuted),
+                        label: Text(
+                          '${AppConfig.environmentLabel} • ${AppConfig.baseUrl}',
+                          style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                   ],
-                ),
-
-              if (AppConfig.isDevelopment || kDebugMode)
-                TextButton.icon(
-                  onPressed: _showServerSettingsDialog,
-                  icon: const Icon(Icons.dns_outlined, size: 14, color: Color(0xFF475569)),
-                  label: Text(
-                    '${AppConfig.environmentLabel} • ${AppConfig.baseUrl}',
-                    style: const TextStyle(color: Color(0xFF475569), fontSize: 11),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-            ],
+                ],
+              ),
+            ),
           ),
         ),
       ),

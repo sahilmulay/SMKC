@@ -50,6 +50,8 @@ router.post(
         throw AppError.badRequest('Valid latitude, longitude, and accuracy must be provided', 'INVALID_COORDINATES');
       }
 
+      const isMock = req.body.isMock === 'true' || req.body.isMock === true;
+
       const attendance = await attendanceService.checkIn({
         employeeId: req.user!.employeeId!,
         latitude,
@@ -58,6 +60,7 @@ router.post(
         photoBuffer: req.file.buffer,
         photoMimeType: req.file.mimetype,
         deviceTimestamp: req.body.deviceTimestamp,
+        isMock,
         idempotencyKey: req.body.idempotencyKey || req.headers['x-idempotency-key'] as string | undefined,
         ipAddress: req.ip,
         userAgent: req.headers['user-agent'],
@@ -102,6 +105,8 @@ router.post(
         throw AppError.badRequest('Valid coordinates required for checkout');
       }
 
+      const isMock = req.body.isMock === 'true' || req.body.isMock === true;
+
       const attendance = await attendanceService.checkOut({
         employeeId: req.user!.employeeId!,
         latitude,
@@ -110,6 +115,7 @@ router.post(
         photoBuffer: req.file.buffer,
         photoMimeType: req.file.mimetype,
         deviceTimestamp: req.body.deviceTimestamp,
+        isMock,
         ipAddress: req.ip,
         userAgent: req.headers['user-agent'],
       });

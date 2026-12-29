@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -5,12 +6,20 @@ import '../../../core/i18n/app_localizations.dart';
 import '../../../core/i18n/language_provider.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/secure_storage_service.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../shared/widgets/ui_components.dart';
 import '../../authentication/providers/auth_provider.dart';
 import '../providers/task_photos_provider.dart';
 import 'task_camera_capture_screen.dart';
 
 class TaskPhotosGalleryScreen extends ConsumerStatefulWidget {
-  const TaskPhotosGalleryScreen({super.key});
+  /// When true, omits the outer Scaffold/AppBar so it embeds cleanly in a tab shell.
+  final bool embedded;
+
+  const TaskPhotosGalleryScreen({
+    super.key,
+    this.embedded = false,
+  });
 
   @override
   ConsumerState<TaskPhotosGalleryScreen> createState() =>
@@ -18,9 +27,8 @@ class TaskPhotosGalleryScreen extends ConsumerStatefulWidget {
 }
 
 class _TaskPhotosGalleryScreenState
-    extends ConsumerState<TaskPhotosGalleryScreen>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
+    extends ConsumerState<TaskPhotosGalleryScreen> {
+  int _activeTab = 0; // 0: Ward Photos, 1: My Tasks
   String _statusFilter = 'ALL'; // ALL, IN_PROGRESS, COMPLETED
   final ApiClient _apiClient = ApiClient();
   String? _accessToken;
@@ -28,7 +36,6 @@ class _TaskPhotosGalleryScreenState
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
     _loadTokenAndTasks();
   }
 
@@ -44,12 +51,6 @@ class _TaskPhotosGalleryScreenState
           .read(taskPhotosProvider.notifier)
           .refreshTasks(includeMyTasks: hasEmployee);
     }
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
   }
 
   String _formatDateTime(String? iso) {
@@ -71,6 +72,8 @@ class _TaskPhotosGalleryScreenState
       builder: (ctx) => Dialog(
         backgroundColor: Colors.black,
         insetPadding: const EdgeInsets.all(12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        clipBehavior: Clip.antiAlias,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -81,12 +84,22 @@ class _TaskPhotosGalleryScreenState
               title: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                  Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.white70)),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(fontSize: 11, color: Colors.white70),
+                  ),
                 ],
               ),
               leading: IconButton(
-                icon: const Icon(Icons.close),
+                icon: const Icon(Icons.close_rounded, color: Colors.white),
                 onPressed: () => Navigator.pop(ctx),
               ),
             ),
@@ -151,102 +164,149 @@ class _TaskPhotosGalleryScreenState
       return t['status']?.toString() == _statusFilter;
     }).toList();
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF0F172A),
-        elevation: 0,
-        title: Text(
-          l10n.get('workPhotosTitle'),
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: l10n.get('refresh'),
-            onPressed: _loadTokenAndTasks,
-          ),
-        ],
-        bottom: TabBar(
-          controller: _tabController,
-          labelColor: const Color(0xFF1D4ED8),
-          unselectedLabelColor: const Color(0xFF64748B),
-          indicatorColor: const Color(0xFF1D4ED8),
-          tabs: [
-            Tab(text: '${l10n.get('allPhotosTab')} (${taskState.allTasks.length})'),
-            Tab(text: '${l10n.get('myTasksTab')} (${taskState.myTasks.length})'),
-          ],
-        ),
-      ),
-      floatingActionButton: hasEmployee
-          ? FloatingActionButton.extended(
-              onPressed: _openBeforeCapture,
-              backgroundColor: const Color(0xFF1D4ED8),
-              foregroundColor: Colors.white,
-              icon: const Icon(Icons.camera_alt_rounded),
-              label: Text(
-                l10n.get('newBeforePhotoBtn'),
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-            )
-          : null,
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          // Tab 1: Ward / Authorized Photos
-          Column(
+    final bodyContent = Column(
+      children: [
+        // Sub-header: Segmented tab switcher + optional filter chips
+        Container(
+          color: AppColors.surface,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                color: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: Row(
-                  children: [
-                    _buildFilterChip('ALL', l10n.get('filterAll')),
-                    const SizedBox(width: 8),
-                    _buildFilterChip('IN_PROGRESS', l10n.get('filterInProgress')),
-                    const SizedBox(width: 8),
-                    _buildFilterChip('COMPLETED', l10n.get('filterCompleted')),
-                  ],
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: SegmentedControl<int>(
+                      value: _activeTab,
+                      onChanged: (v) => setState(() => _activeTab = v),
+                      options: [
+                        SegmentedOption(
+                          value: 0,
+                          label: '${l10n.get('allPhotosTab')} (${taskState.allTasks.length})',
+                        ),
+                        SegmentedOption(
+                          value: 1,
+                          label: '${l10n.get('myTasksTab')} (${taskState.myTasks.length})',
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const Divider(height: 1, color: Color(0xFFE2E8F0)),
-              Expanded(
-                child: _buildTaskList(
+              if (_activeTab == 0) ...[
+                const SizedBox(height: 10),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _buildFilterPill('ALL', l10n.get('filterAll')),
+                      const SizedBox(width: 8),
+                      _buildFilterPill('IN_PROGRESS', l10n.get('filterInProgress')),
+                      const SizedBox(width: 8),
+                      _buildFilterPill('COMPLETED', l10n.get('filterCompleted')),
+                    ],
+                  ),
+                ),
+              ],
+              if (hasEmployee && widget.embedded) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 44,
+                  child: ElevatedButton.icon(
+                    onPressed: _openBeforeCapture,
+                    icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                    label: Text(l10n.get('newBeforePhotoBtn')),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const Divider(height: 1, color: AppColors.border),
+        Expanded(
+          child: _activeTab == 0
+              ? _buildTaskList(
                   tasks: filteredAll,
                   isLoading: taskState.isLoading,
                   errorMessage: taskState.errorMessage,
                   currentEmployeeId: currentEmployeeId,
                   emptyMessage: l10n.get('noTasksUploaded'),
                   l10n: l10n,
+                )
+              : _buildTaskList(
+                  tasks: taskState.myTasks,
+                  isLoading: taskState.isLoading,
+                  errorMessage: taskState.errorMessage,
+                  currentEmployeeId: currentEmployeeId,
+                  emptyMessage: hasEmployee
+                      ? l10n.get('noMyTasksHint')
+                      : l10n.get('noProfileTasksHint'),
+                  l10n: l10n,
                 ),
-              ),
-            ],
-          ),
+        ),
+      ],
+    );
 
-          // Tab 2: My Tasks
-          _buildTaskList(
-            tasks: taskState.myTasks,
-            isLoading: taskState.isLoading,
-            errorMessage: taskState.errorMessage,
-            currentEmployeeId: currentEmployeeId,
-            emptyMessage: hasEmployee
-                ? l10n.get('noMyTasksHint')
-                : l10n.get('noProfileTasksHint'),
-            l10n: l10n,
+    if (widget.embedded) {
+      return Container(
+        color: AppColors.canvas,
+        child: bodyContent,
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: AppColors.canvas,
+      appBar: AppBar(
+        title: Text(l10n.get('workPhotosTitle')),
+        bottom: const AppBarHairline(),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh_rounded),
+            tooltip: l10n.get('refresh'),
+            onPressed: _loadTokenAndTasks,
           ),
         ],
       ),
+      floatingActionButton: hasEmployee
+          ? FloatingActionButton.extended(
+              onPressed: _openBeforeCapture,
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              elevation: 1,
+              icon: const Icon(Icons.camera_alt_outlined, size: 20),
+              label: Text(
+                l10n.get('newBeforePhotoBtn'),
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              ),
+            )
+          : null,
+      body: bodyContent,
     );
   }
 
-  Widget _buildFilterChip(String value, String label) {
+  Widget _buildFilterPill(String value, String label) {
     final selected = _statusFilter == value;
-    return ChoiceChip(
-      label: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-      selected: selected,
-      selectedColor: const Color(0xFFDBEAFE),
-      onSelected: (_) => setState(() => _statusFilter = value),
+    return InkWell(
+      onTap: () => setState(() => _statusFilter = value),
+      borderRadius: BorderRadius.circular(AppRadius.pill),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primary : AppColors.surfaceSubtle,
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          border: Border.all(
+            color: selected ? AppColors.primary : AppColors.border,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: selected ? Colors.white : AppColors.textSecondary,
+          ),
+        ),
+      ),
     );
   }
 
@@ -259,47 +319,47 @@ class _TaskPhotosGalleryScreenState
     required AppStrings l10n,
   }) {
     if (isLoading && tasks.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.primary),
+      );
     }
 
     if (errorMessage != null && tasks.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            errorMessage,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Color(0xFFDC2626)),
-          ),
-        ),
+      return Padding(
+        padding: const EdgeInsets.all(20),
+        child: NoticeBanner.danger(errorMessage),
       );
     }
 
     if (tasks.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            emptyMessage,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Color(0xFF64748B), fontSize: 14),
-          ),
+      return SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        child: EmptyStateCard(
+          icon: Icons.photo_library_outlined,
+          title: emptyMessage,
         ),
       );
     }
 
     return RefreshIndicator(
+      color: AppColors.primary,
       onRefresh: _loadTokenAndTasks,
       child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 88),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, widget.embedded ? 24 : 92),
         itemCount: tasks.length,
         separatorBuilder: (_, __) => const SizedBox(height: 12),
-        itemBuilder: (context, index) => _buildTaskCard(tasks[index], currentEmployeeId, l10n),
+        itemBuilder: (context, index) =>
+            _buildTaskCard(tasks[index], currentEmployeeId, l10n),
       ),
     );
   }
 
-  Widget _buildTaskCard(Map<String, dynamic> task, String? currentEmployeeId, AppStrings l10n) {
+  Widget _buildTaskCard(
+    Map<String, dynamic> task,
+    String? currentEmployeeId,
+    AppStrings l10n,
+  ) {
     final isCompleted = task['status']?.toString() == 'COMPLETED';
     final isOwner =
         currentEmployeeId != null && task['employee_id']?.toString() == currentEmployeeId;
@@ -314,59 +374,43 @@ class _TaskPhotosGalleryScreenState
     final beforeUrl = beforePath != null ? _apiClient.taskPhotoUrl(beforePath) : null;
     final afterUrl = afterPath != null ? _apiClient.taskPhotoUrl(afterPath) : null;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
+    return SurfaceCard(
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Text(
-                  taskTitle,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF0F172A),
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(taskTitle, style: AppTextStyles.cardTitle),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$employeeName ($employeeCode)'
+                      '${wardNumber != null ? ' • ${l10n.get('supWardLabel')} $wardNumber' : ''}'
+                      '${wardName.isNotEmpty ? ' ($wardName)' : ''}',
+                      style: AppTextStyles.caption,
+                    ),
+                  ],
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: isCompleted ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  isCompleted ? l10n.get('statusCompleted') : l10n.get('statusInProgress'),
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: isCompleted ? const Color(0xFF166534) : const Color(0xFF92400E),
-                  ),
-                ),
-              ),
+              const SizedBox(width: 8),
+              isCompleted
+                  ? StatusBadge.success(l10n.get('statusCompleted'))
+                  : StatusBadge.warning(l10n.get('statusInProgress')),
             ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '$employeeName ($employeeCode)${wardNumber != null ? ' • ${l10n.get('supWardLabel')} $wardNumber' : ''}${wardName.isNotEmpty ? ' ($wardName)' : ''}',
-            style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
           ),
           const SizedBox(height: 12),
 
-          // Side-by-Side Before & After Photos
           Row(
             children: [
               Expanded(
                 child: _buildPhotoTile(
                   label: l10n.get('beforeBadge'),
-                  badgeColor: const Color(0xFF1D4ED8),
+                  badgeColor: AppColors.primary,
                   imageUrl: beforeUrl,
                   timestamp: _formatDateTime(task['before_captured_at']?.toString()),
                   l10n: l10n,
@@ -384,7 +428,7 @@ class _TaskPhotosGalleryScreenState
               Expanded(
                 child: _buildPhotoTile(
                   label: l10n.get('afterBadge'),
-                  badgeColor: const Color(0xFF15803D),
+                  badgeColor: AppColors.success,
                   imageUrl: afterUrl,
                   timestamp: isCompleted
                       ? _formatDateTime(task['after_captured_at']?.toString())
@@ -405,10 +449,10 @@ class _TaskPhotosGalleryScreenState
 
           if (task['task_notes'] != null &&
               task['task_notes'].toString().trim().isNotEmpty) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Text(
               '${l10n.get('beforeNotePrefix')}: ${task['task_notes']}',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF334155)),
+              style: AppTextStyles.caption.copyWith(color: AppColors.textPrimary),
             ),
           ],
           if (task['after_notes'] != null &&
@@ -416,7 +460,7 @@ class _TaskPhotosGalleryScreenState
             const SizedBox(height: 4),
             Text(
               '${l10n.get('afterNotePrefix')}: ${task['after_notes']}',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF166534)),
+              style: AppTextStyles.caption.copyWith(color: AppColors.success),
             ),
           ],
 
@@ -427,15 +471,10 @@ class _TaskPhotosGalleryScreenState
               height: 44,
               child: ElevatedButton.icon(
                 onPressed: () => _openAfterCapture(task),
-                icon: const Icon(Icons.camera_alt_rounded, size: 18),
-                label: Text(
-                  l10n.get('takeAfterLiveBtn'),
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                ),
+                icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                label: Text(l10n.get('takeAfterLiveBtn')),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF15803D),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  backgroundColor: AppColors.success,
                 ),
               ),
             ),
@@ -459,12 +498,12 @@ class _TaskPhotosGalleryScreenState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            height: 140,
+            height: 136,
             width: double.infinity,
             decoration: BoxDecoration(
-              color: const Color(0xFFF1F5F9),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFFCBD5E1)),
+              color: AppColors.surfaceSubtle,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(color: AppColors.border),
             ),
             clipBehavior: Clip.antiAlias,
             child: Stack(
@@ -476,7 +515,7 @@ class _TaskPhotosGalleryScreenState
                     headers: _authHeaders,
                     fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => const Center(
-                      child: Icon(Icons.broken_image_outlined, color: Color(0xFF94A3B8)),
+                      child: Icon(Icons.broken_image_outlined, color: AppColors.textMuted),
                     ),
                   )
                 else
@@ -484,12 +523,19 @@ class _TaskPhotosGalleryScreenState
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.hourglass_empty_rounded, color: Color(0xFF94A3B8), size: 28),
+                        const Icon(
+                          Icons.schedule_rounded,
+                          color: AppColors.textMuted,
+                          size: 24,
+                        ),
                         const SizedBox(height: 4),
                         Text(
                           l10n.get('waitingAfterPhoto'),
                           textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.textMuted,
+                          ),
                         ),
                       ],
                     ),
@@ -500,7 +546,7 @@ class _TaskPhotosGalleryScreenState
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
-                      color: badgeColor,
+                      color: badgeColor.withOpacity(0.92),
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Text(
@@ -508,7 +554,8 @@ class _TaskPhotosGalleryScreenState
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 10,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.3,
                       ),
                     ),
                   ),
@@ -516,12 +563,16 @@ class _TaskPhotosGalleryScreenState
               ],
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 5),
           Text(
             timestamp,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+            style: const TextStyle(
+              fontSize: 11,
+              color: AppColors.textMuted,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
           ),
         ],
       ),

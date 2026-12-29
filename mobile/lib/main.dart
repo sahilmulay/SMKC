@@ -4,6 +4,7 @@ import 'core/config/app_config.dart';
 import 'core/i18n/app_localizations.dart';
 import 'core/i18n/language_provider.dart';
 import 'core/services/background_tracking_service.dart';
+import 'core/theme/app_theme.dart';
 import 'features/authentication/providers/auth_provider.dart';
 import 'features/authentication/screens/login_screen.dart';
 import 'features/dashboard/screens/dashboard_screen.dart';
@@ -38,16 +39,37 @@ class GeoPresenceApp extends ConsumerWidget {
     Widget home;
     if (authState.isLoading) {
       home = Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.canvas,
         body: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const CircularProgressIndicator(color: Color(0xFF1D4ED8)),
-              const SizedBox(height: 16),
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(
+                  Icons.location_on_outlined,
+                  color: Colors.white,
+                  size: 30,
+                ),
+              ),
+              const SizedBox(height: 20),
+              const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.4,
+                  color: AppColors.primary,
+                ),
+              ),
+              const SizedBox(height: 14),
               Text(
                 l10n.get('restoringSession'),
-                style: const TextStyle(color: Color(0xFF334155), fontSize: 14, fontWeight: FontWeight.w500),
+                style: AppTextStyles.caption.copyWith(fontWeight: FontWeight.w500),
               ),
             ],
           ),
@@ -66,16 +88,7 @@ class GeoPresenceApp extends ConsumerWidget {
     return MaterialApp(
       title: 'SMKC GeoPresence',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        scaffoldBackgroundColor: Colors.white,
-        colorScheme: const ColorScheme.light(
-          primary: Color(0xFF1D4ED8),
-          surface: Colors.white,
-          onSurface: Color(0xFF0F172A),
-        ),
-        useMaterial3: true,
-        fontFamily: 'Roboto',
-      ),
+      theme: AppTheme.light(),
       home: home,
     );
   }

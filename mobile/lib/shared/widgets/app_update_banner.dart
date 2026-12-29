@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/i18n/app_localizations.dart';
 import '../../core/i18n/language_provider.dart';
 import '../../core/services/app_update_service.dart';
+import '../../core/theme/app_theme.dart';
 
 class AppUpdateBanner extends ConsumerWidget {
   const AppUpdateBanner({super.key});
@@ -23,51 +24,69 @@ class AppUpdateBanner extends ConsumerWidget {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFEFF6FF),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF93C5FD), width: 1.2),
+        color: AppColors.infoBg,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: AppColors.infoBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              const Icon(Icons.system_update_rounded,
-                  color: Color(0xFF1D4ED8), size: 22),
-              const SizedBox(width: 8),
+              const Icon(Icons.system_update_outlined,
+                  color: AppColors.primary, size: 20),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${l10n.get('updateAvailableTitle')} (v${info.versionName} • #${info.versionCode})',
+                      '${l10n.get('updateAvailableTitle')} (v${info.versionName})',
                       style: const TextStyle(
                         fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF1E3A8A),
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 1),
                     Text(
                       l10n.get('updateAvailableDesc'),
                       style: const TextStyle(
                         fontSize: 12,
-                        color: Color(0xFF1E40AF),
+                        color: AppColors.textSecondary,
                       ),
                     ),
                   ],
                 ),
               ),
+              if (!updateState.isDownloading && !updateState.isVerifying) ...[
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  onPressed: () => ref
+                      .read(appUpdateProvider.notifier)
+                      .downloadAndInstallUpdate(),
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                  child: Text(l10n.get('updateNowBtn')),
+                ),
+              ],
             ],
           ),
           if (updateState.isDownloading) ...[
             const SizedBox(height: 10),
-            LinearProgressIndicator(
-              value: updateState.downloadProgress,
-              backgroundColor: const Color(0xFFDBEAFE),
-              color: const Color(0xFF1D4ED8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: updateState.downloadProgress,
+                minHeight: 5,
+                backgroundColor: Colors.white,
+                color: AppColors.primary,
+              ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 5),
             Text(
               pct != null
                   ? '${l10n.get('downloadingUpdate')} ($pct%)...'
@@ -75,59 +94,36 @@ class AppUpdateBanner extends ConsumerWidget {
               style: const TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF1E40AF),
+                color: AppColors.primary,
               ),
             ),
           ] else if (updateState.isVerifying) ...[
             const SizedBox(height: 10),
-            const LinearProgressIndicator(
-              backgroundColor: Color(0xFFDBEAFE),
-              color: Color(0xFF15803D),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: const LinearProgressIndicator(
+                minHeight: 5,
+                backgroundColor: Colors.white,
+                color: AppColors.success,
+              ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 5),
             Text(
               l10n.get('verifyingUpdate'),
               style: const TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF166534),
+                color: AppColors.success,
               ),
             ),
-          ] else ...[
-            if (updateState.errorMessage != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                l10n.get(updateState.errorMessage!),
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFFB91C1C),
-                ),
-              ),
-            ],
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 40,
-              child: ElevatedButton.icon(
-                onPressed: () => ref
-                    .read(appUpdateProvider.notifier)
-                    .downloadAndInstallUpdate(),
-                icon: const Icon(Icons.download_rounded, size: 18),
-                label: Text(
-                  l10n.get('updateNowBtn'),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF1D4ED8),
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
+          ] else if (updateState.errorMessage != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              l10n.get(updateState.errorMessage!),
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: AppColors.danger,
               ),
             ),
           ],

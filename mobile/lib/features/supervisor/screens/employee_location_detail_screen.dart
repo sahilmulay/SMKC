@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -6,6 +7,8 @@ import 'package:latlong2/latlong.dart';
 import '../../../core/i18n/app_localizations.dart';
 import '../../../core/i18n/language_provider.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../shared/widgets/ui_components.dart';
 
 class EmployeeLocationDetailScreen extends ConsumerStatefulWidget {
   final String employeeId;
@@ -117,7 +120,6 @@ class _EmployeeLocationDetailScreenState
         widget.initialLiveRecord?['ward_name']?.toString() ??
         '';
 
-    // Determine latest known GPS coordinates across live snapshot, trail, or today's shift
     final todayStr = DateTime.now().toUtc().toIso8601String().substring(0, 10);
     Map<String, dynamic>? todayAttendance;
     for (final row in _history) {
@@ -170,106 +172,83 @@ class _EmployeeLocationDetailScreenState
     final mapCenter = hasLocation ? LatLng(latestLat, latestLng) : const LatLng(16.854, 74.572);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.canvas,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF0F172A),
-        surfaceTintColor: Colors.white,
-        elevation: 0,
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: const Color(0xFFE2E8F0)),
-        ),
-        title: Text(
-          l10n.get('supEmpLocationTitle'),
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-        ),
+        title: Text(l10n.get('supEmpLocationTitle')),
+        bottom: const AppBarHairline(),
         actions: [
           IconButton(
             tooltip: l10n.get('refresh'),
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadDetails,
           ),
         ],
       ),
       body: RefreshIndicator(
+        color: AppColors.primary,
         onRefresh: _loadDetails,
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
             // Employee Header Card
-            Container(
+            SurfaceCard(
               padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFCBD5E1)),
-              ),
-              child: Column(
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
+                  InitialsAvatar(name: name, size: 48),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
                           name,
                           style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF0F172A),
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
                           ),
                         ),
-                      ),
-                      if (code.isNotEmpty)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEFF6FF),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: const Color(0xFFBFDBFE)),
+                        if (designation.isNotEmpty || dept.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            '$designation${dept.isNotEmpty ? ' • $dept' : ''}',
+                            style: AppTextStyles.caption,
                           ),
-                          child: Text(
-                            code,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF1D4ED8),
+                        ],
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            if (code.isNotEmpty) StatusBadge.info(code),
+                            StatusBadge.neutral(
+                              '${l10n.get('supWardLabel')} $wardNum'
+                              '${wardName.isNotEmpty ? ' ($wardName)' : ''}',
                             ),
+                          ],
+                        ),
+                        if (phone.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              const Icon(Icons.phone_outlined,
+                                  size: 14, color: AppColors.textMuted),
+                              const SizedBox(width: 6),
+                              Text(
+                                phone,
+                                style: AppTextStyles.caption.copyWith(
+                                  color: AppColors.textPrimary,
+                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                    ],
-                  ),
-                  if (designation.isNotEmpty || dept.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      '$designation${dept.isNotEmpty ? ' • $dept' : ''}',
-                      style: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      const Icon(Icons.location_city_outlined, size: 16, color: Color(0xFF1D4ED8)),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          '${l10n.get('supWardLabel')} $wardNum${wardName.isNotEmpty ? ' ($wardName)' : ''}',
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (phone.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        const Icon(Icons.phone_outlined, size: 16, color: Color(0xFF475569)),
-                        const SizedBox(width: 6),
-                        Text(phone, style: const TextStyle(fontSize: 13, color: Color(0xFF334155))),
+                        ],
                       ],
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
@@ -277,139 +256,117 @@ class _EmployeeLocationDetailScreenState
 
             if (_isLoading)
               const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: CircularProgressIndicator(color: Color(0xFF1D4ED8))),
+                padding: EdgeInsets.all(32),
+                child: Center(
+                  child: CircularProgressIndicator(color: AppColors.primary),
+                ),
               )
             else if (_error != null)
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFEF2F2),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFFCA5A5)),
-                ),
-                child: Text(_error!, style: const TextStyle(color: Color(0xFF7F1D1D), fontSize: 13)),
-              )
+              NoticeBanner.danger(_error!)
             else ...[
               // Live / Latest GPS Map Card
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFCBD5E1)),
-                ),
+              SurfaceCard(
+                padding: EdgeInsets.zero,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
                       child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            l10n.get('supLatestLocation'),
-                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                          Expanded(
+                            child: Text(
+                              l10n.get('supLatestLocation'),
+                              style: AppTextStyles.cardTitle,
+                            ),
                           ),
                           if (hasLocation)
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF0FDF4),
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(color: const Color(0xFF86EFAC)),
-                              ),
-                              child: Text(
-                                l10n.translateStatus(latestStatus),
-                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF15803D)),
-                              ),
+                            StatusBadge.success(
+                              l10n.translateStatus(latestStatus),
+                              showDot: true,
                             ),
                         ],
                       ),
                     ),
                     if (!hasLocation)
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                         child: Text(
                           l10n.get('supNoLocationToday'),
-                          style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                          style: AppTextStyles.caption,
                         ),
                       )
                     else ...[
                       SizedBox(
-                        height: 220,
-                        child: ClipRRect(
-                          borderRadius: const BorderRadius.vertical(top: Radius.zero),
-                          child: FlutterMap(
-                            options: MapOptions(
-                              initialCenter: mapCenter,
-                              initialZoom: 15.5,
+                        height: 230,
+                        child: FlutterMap(
+                          options: MapOptions(
+                            initialCenter: mapCenter,
+                            initialZoom: 15.5,
+                          ),
+                          children: [
+                            TileLayer(
+                              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                              userAgentPackageName: 'in.gov.smkc.geopresence',
                             ),
-                            children: [
-                              TileLayer(
-                                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                                userAgentPackageName: 'in.gov.smkc.geopresence',
-                              ),
-                              if (trailPoints.length >= 2)
-                                PolylineLayer(
-                                  polylines: [
-                                    Polyline(
-                                      points: trailPoints,
-                                      strokeWidth: 3.5,
-                                      color: const Color(0xFF1D4ED8),
-                                    ),
-                                  ],
-                                ),
-                              MarkerLayer(
-                                markers: [
-                                  Marker(
-                                    point: mapCenter,
-                                    width: 40,
-                                    height: 40,
-                                    child: const Icon(
-                                      Icons.location_pin,
-                                      color: Color(0xFFB91C1C),
-                                      size: 38,
-                                    ),
+                            if (trailPoints.length >= 2)
+                              PolylineLayer(
+                                polylines: [
+                                  Polyline(
+                                    points: trailPoints,
+                                    strokeWidth: 3.5,
+                                    color: AppColors.primary,
                                   ),
                                 ],
                               ),
-                            ],
-                          ),
+                            MarkerLayer(
+                              markers: [
+                                Marker(
+                                  point: mapCenter,
+                                  width: 40,
+                                  height: 40,
+                                  child: const Icon(
+                                    Icons.location_pin,
+                                    color: AppColors.danger,
+                                    size: 38,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
                       Padding(
                         padding: const EdgeInsets.all(14),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Text(
-                              'GPS: ${latestLat.toStringAsFixed(6)}, ${latestLng.toStringAsFixed(6)}'
-                              '${latestAcc != null ? ' • ±${latestAcc.toStringAsFixed(1)}m' : ''}',
+                              '${latestLat.toStringAsFixed(6)}, ${latestLng.toStringAsFixed(6)}'
+                              '${latestAcc != null ? '  •  ±${latestAcc.toStringAsFixed(1)}m' : ''}',
                               style: const TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
-                                color: Color(0xFF0F172A),
+                                color: AppColors.textPrimary,
+                                fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             ),
                             if (latestTime != null) ...[
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 3),
                               Text(
                                 '${l10n.get('lastSyncLabel')}: ${_formatShortTime(latestTime)}',
-                                style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                                style: AppTextStyles.caption,
                               ),
                             ],
-                            const SizedBox(height: 10),
-                            SizedBox(
-                              width: double.infinity,
-                              child: OutlinedButton.icon(
-                                onPressed: () => _openInExternalMaps(latestLat!, latestLng!, name),
-                                icon: const Icon(Icons.map_outlined, size: 18),
-                                label: Text(l10n.get('supOpenInMaps')),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: const Color(0xFF1D4ED8),
-                                  side: const BorderSide(color: Color(0xFF1D4ED8)),
-                                  padding: const EdgeInsets.symmetric(vertical: 10),
-                                ),
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              onPressed: () =>
+                                  _openInExternalMaps(latestLat!, latestLng!, name),
+                              icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                              label: Text(l10n.get('supOpenInMaps')),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.primary,
+                                side: const BorderSide(color: AppColors.primary),
                               ),
                             ),
                           ],
@@ -423,25 +380,28 @@ class _EmployeeLocationDetailScreenState
 
               // Today's Attendance Summary
               if (todayAttendance != null) ...[
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFCBD5E1)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                SurfaceCard(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
                     children: [
-                      Text(
-                        l10n.get('todayShift'),
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '${l10n.get('checkInTime')}: ${_formatShortTime(todayAttendance['check_in_time']?.toString())}'
-                        '${todayAttendance['check_out_time'] != null ? ' • ${l10n.get('checkOutTime')}: ${_formatShortTime(todayAttendance['check_out_time']?.toString())}' : ''}',
-                        style: const TextStyle(fontSize: 13, color: Color(0xFF334155)),
+                      const Icon(Icons.schedule_rounded,
+                          size: 18, color: AppColors.primary),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(l10n.get('todayShift'), style: AppTextStyles.cardTitle),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${l10n.get('checkInTime')}: ${_formatShortTime(todayAttendance['check_in_time']?.toString())}'
+                              '${todayAttendance['check_out_time'] != null ? '  •  ${l10n.get('checkOutTime')}: ${_formatShortTime(todayAttendance['check_out_time']?.toString())}' : ''}',
+                              style: AppTextStyles.caption.copyWith(
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -449,51 +409,81 @@ class _EmployeeLocationDetailScreenState
                 const SizedBox(height: 14),
               ],
 
-              // Today's GPS Breadcrumb Trail List
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFCBD5E1)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${l10n.get('supGpsTrailTitle')} (${_trail.length})',
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                    ),
-                    const SizedBox(height: 8),
-                    if (_trail.isEmpty)
-                      Text(
-                        l10n.get('supNoLocationToday'),
-                        style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+              // Breadcrumb Timeline
+              SectionHeader(
+                title: '${l10n.get('supGpsTrailTitle')} (${_trail.length})',
+              ),
+              SurfaceCard(
+                padding: EdgeInsets.zero,
+                child: _trail.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text(
+                          l10n.get('supNoLocationToday'),
+                          style: AppTextStyles.caption,
+                        ),
                       )
-                    else
-                      ..._trail.reversed.take(15).map((pt) {
-                        final lat = _toDouble(pt['latitude'])?.toStringAsFixed(5) ?? '-';
-                        final lng = _toDouble(pt['longitude'])?.toStringAsFixed(5) ?? '-';
-                        final acc = _toDouble(pt['accuracy'])?.toStringAsFixed(1) ?? '-';
-                        final ts = _formatShortTime(pt['device_timestamp']?.toString());
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 5),
-                          child: Row(
+                    : Column(
+                        children: _trail.reversed.take(15).toList().asMap().entries.map((entry) {
+                          final idx = entry.key;
+                          final pt = entry.value;
+                          final lat = _toDouble(pt['latitude'])?.toStringAsFixed(5) ?? '-';
+                          final lng = _toDouble(pt['longitude'])?.toStringAsFixed(5) ?? '-';
+                          final acc = _toDouble(pt['accuracy'])?.toStringAsFixed(1) ?? '-';
+                          final ts = _formatShortTime(pt['device_timestamp']?.toString());
+                          final isLatest = idx == 0;
+
+                          return Column(
                             children: [
-                              const Icon(Icons.my_location, size: 14, color: Color(0xFF1D4ED8)),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  '$ts • $lat, $lng (±${acc}m)',
-                                  style: const TextStyle(fontSize: 12, color: Color(0xFF0F172A)),
+                              if (idx > 0) const Divider(indent: 42),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 8,
+                                      height: 8,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: isLatest ? AppColors.success : AppColors.borderStrong,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Text(
+                                      ts,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: isLatest ? FontWeight.w700 : FontWeight.w500,
+                                        color: AppColors.textPrimary,
+                                        fontFeatures: const [FontFeature.tabularFigures()],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Text(
+                                        '$lat, $lng',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.textSecondary,
+                                          fontFeatures: [FontFeature.tabularFigures()],
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      '±${acc}m',
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: AppColors.textMuted,
+                                        fontFeatures: [FontFeature.tabularFigures()],
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
-                          ),
-                        );
-                      }),
-                  ],
-                ),
+                          );
+                        }).toList(),
+                      ),
               ),
             ],
           ],

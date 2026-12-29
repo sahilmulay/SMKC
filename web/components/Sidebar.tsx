@@ -17,6 +17,8 @@ import {
   X,
   Camera,
   MessageSquareWarning,
+  CalendarOff,
+  ScrollText,
 } from 'lucide-react';
 import { useAuth } from '@/lib/authContext';
 import { AppLang, LANGUAGE_LABELS, useLanguage } from '@/lib/i18n';
@@ -41,6 +43,8 @@ export function Sidebar() {
     { label: t('navBreaches'), href: '/geofence-events', icon: ShieldAlert, supervisorHidden: false, superAdminHidden: false },
     { label: t('navReports'), href: '/reports', icon: FileSpreadsheet, supervisorHidden: false, superAdminHidden: false },
     { label: t('navComplaints'), href: '/complaints', icon: MessageSquareWarning, supervisorHidden: false, superAdminHidden: false },
+    { label: 'Leaves & Holidays', href: '/leaves', icon: CalendarOff, supervisorHidden: false, superAdminHidden: false },
+    { label: 'Audit Logs', href: '/audit-logs', icon: ScrollText, supervisorHidden: true, superAdminHidden: false },
     { label: t('navDepartments'), href: '/departments', icon: Building2, supervisorHidden: true, superAdminHidden: false },
     { label: t('navSettings'), href: '/settings', icon: Settings, supervisorHidden: false, superAdminHidden: false },
   ];

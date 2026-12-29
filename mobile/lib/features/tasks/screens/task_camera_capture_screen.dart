@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +8,8 @@ import 'package:intl/intl.dart';
 import '../../../core/i18n/app_localizations.dart';
 import '../../../core/i18n/language_provider.dart';
 import '../../../core/permissions/permission_manager.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../shared/widgets/ui_components.dart';
 import '../providers/task_photos_provider.dart';
 
 class TaskCameraCaptureScreen extends ConsumerStatefulWidget {
@@ -199,7 +202,7 @@ class _TaskCameraCaptureScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(l10n.get('cameraPermRequired')),
-            backgroundColor: const Color(0xFFDC2626),
+            backgroundColor: AppColors.danger,
           ),
         );
       }
@@ -266,7 +269,7 @@ class _TaskCameraCaptureScreenState
                 ? l10n.get('beforeSuccessMsg')
                 : l10n.get('afterSuccessMsg'),
           ),
-          backgroundColor: const Color(0xFF15803D),
+          backgroundColor: AppColors.success,
         ),
       );
       Navigator.pop(context, true);
@@ -294,19 +297,12 @@ class _TaskCameraCaptureScreenState
     final isBefore = widget.isBeforeMode;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.canvas,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF0F172A),
-        elevation: 0,
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(color: const Color(0xFFE2E8F0), height: 1),
-        ),
         title: Text(
           isBefore ? l10n.get('beforeCleaningTitle') : l10n.get('afterCleaningTitle'),
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
+        bottom: const AppBarHairline(),
         actions: [
           if (_capturedFile == null && (_cameras?.length ?? 0) > 1)
             IconButton(
@@ -321,80 +317,44 @@ class _TaskCameraCaptureScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Live Camera Only Policy Banner
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: isBefore ? const Color(0xFFEFF6FF) : const Color(0xFFF0FDF4),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: isBefore ? const Color(0xFFBFDBFE) : const Color(0xFFBBF7D0),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.camera_alt_rounded,
-                    size: 18,
-                    color: isBefore ? const Color(0xFF1D4ED8) : const Color(0xFF15803D),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      isBefore
-                          ? l10n.get('liveCameraPolicyBefore')
-                          : '${l10n.get('liveCameraPolicyAfter')} (${widget.existingTaskTitle ?? ''})',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: isBefore ? const Color(0xFF1E40AF) : const Color(0xFF166534),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            NoticeBanner(
+              icon: Icons.camera_alt_outlined,
+              message: isBefore
+                  ? l10n.get('liveCameraPolicyBefore')
+                  : '${l10n.get('liveCameraPolicyAfter')} (${widget.existingTaskTitle ?? ''})',
+              accentColor: isBefore ? AppColors.primary : AppColors.success,
+              backgroundColor: isBefore ? AppColors.infoBg : AppColors.successBg,
+              borderColor: isBefore ? AppColors.infoBorder : AppColors.successBorder,
             ),
             const SizedBox(height: 12),
 
             // GPS Status Card
-            Container(
+            SurfaceCard(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
               child: Row(
                 children: [
                   Icon(
-                    _currentPosition != null ? Icons.gps_fixed : Icons.gps_not_fixed,
+                    _currentPosition != null ? Icons.gps_fixed_rounded : Icons.gps_not_fixed_rounded,
                     size: 18,
-                    color: _currentPosition != null
-                        ? const Color(0xFF15803D)
-                        : const Color(0xFFB45309),
+                    color: _currentPosition != null ? AppColors.success : AppColors.warning,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: _isLoadingGps
-                        ? Text(
-                            l10n.get('acquiringGpsShort'),
-                            style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
-                          )
+                        ? Text(l10n.get('acquiringGpsShort'), style: AppTextStyles.caption)
                         : _currentPosition != null
                             ? Text(
-                                'GPS: ${_currentPosition!.latitude.toStringAsFixed(5)}, ${_currentPosition!.longitude.toStringAsFixed(5)} (±${_currentPosition!.accuracy.toStringAsFixed(0)}m)',
+                                '${_currentPosition!.latitude.toStringAsFixed(5)}, ${_currentPosition!.longitude.toStringAsFixed(5)} (±${_currentPosition!.accuracy.toStringAsFixed(0)}m)',
                                 style: const TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: Color(0xFF0F172A),
+                                  color: AppColors.textPrimary,
+                                  fontFeatures: [FontFeature.tabularFigures()],
                                 ),
                               )
                             : Text(
                                 _gpsErrorMessage ?? l10n.get('gpsRequiredMsg'),
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFFDC2626),
-                                ),
+                                style: const TextStyle(fontSize: 12, color: AppColors.danger),
                               ),
                   ),
                   TextButton(
@@ -411,68 +371,82 @@ class _TaskCameraCaptureScreenState
             ),
             const SizedBox(height: 12),
 
-            // Task Title (Before Mode)
-            if (isBefore) ...[
-              Text(
-                l10n.get('taskTypeLabel'),
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: _presetKeys.map((presetKey) {
-                  final presetLabel = l10n.get(presetKey);
-                  final selected = _titleController.text.trim() == presetLabel;
-                  return ChoiceChip(
-                    label: Text(presetLabel, style: const TextStyle(fontSize: 12)),
-                    selected: selected,
-                    selectedColor: const Color(0xFFDBEAFE),
-                    onSelected: (_) {
-                      setState(() {
-                        _titleController.text = presetLabel;
-                      });
-                    },
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _titleController,
-                decoration: InputDecoration(
-                  labelText: l10n.get('taskTitleLabel'),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                ),
-              ),
-              const SizedBox(height: 10),
-            ],
-
-            // Optional Notes
-            TextField(
-              controller: _notesController,
-              maxLines: 2,
-              decoration: InputDecoration(
-                labelText: isBefore
-                    ? l10n.get('beforeNotesHint')
-                    : l10n.get('afterNotesHint'),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            // Task Title & Notes Card
+            SurfaceCard(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (isBefore) ...[
+                    Text(
+                      l10n.get('taskTypeLabel'),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: _presetKeys.map((presetKey) {
+                        final presetLabel = l10n.get(presetKey);
+                        final selected = _titleController.text.trim() == presetLabel;
+                        return InkWell(
+                          onTap: () => setState(() => _titleController.text = presetLabel),
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: selected ? AppColors.primary : AppColors.surfaceSubtle,
+                              borderRadius: BorderRadius.circular(AppRadius.pill),
+                              border: Border.all(
+                                color: selected ? AppColors.primary : AppColors.border,
+                              ),
+                            ),
+                            child: Text(
+                              presetLabel,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: selected ? Colors.white : AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _titleController,
+                      decoration: InputDecoration(
+                        labelText: l10n.get('taskTitleLabel'),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  TextField(
+                    controller: _notesController,
+                    maxLines: 2,
+                    decoration: InputDecoration(
+                      labelText: isBefore
+                          ? l10n.get('beforeNotesHint')
+                          : l10n.get('afterNotesHint'),
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 14),
 
-            // Live Camera Preview OR Captured Photo Preview
+            // Viewfinder / Preview
             Container(
               height: 360,
               decoration: BoxDecoration(
                 color: Colors.black,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFCBD5E1)),
+                borderRadius: BorderRadius.circular(AppRadius.lg),
+                border: Border.all(color: AppColors.border),
               ),
               clipBehavior: Clip.antiAlias,
               child: _capturedFile != null
@@ -487,15 +461,16 @@ class _TaskCameraCaptureScreenState
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                             decoration: BoxDecoration(
-                              color: Colors.black.withOpacity(0.7),
-                              borderRadius: BorderRadius.circular(6),
+                              color: Colors.black.withOpacity(0.72),
+                              borderRadius: BorderRadius.circular(AppRadius.sm),
                             ),
                             child: Text(
                               '${l10n.get('capturedLabel')}: ${DateFormat('dd MMM yyyy, hh:mm a').format(_capturedTimestamp ?? DateTime.now())}',
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 12,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w500,
+                                fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             ),
                           ),
@@ -503,9 +478,7 @@ class _TaskCameraCaptureScreenState
                       ],
                     )
                   : _isCameraInitializing
-                      ? const Center(
-                          child: CircularProgressIndicator(color: Colors.white),
-                        )
+                      ? const Center(child: CircularProgressIndicator(color: Colors.white))
                       : _cameraErrorCode != null
                           ? Center(
                               child: Padding(
@@ -513,7 +486,8 @@ class _TaskCameraCaptureScreenState
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Icon(Icons.videocam_off, color: Colors.white70, size: 42),
+                                    const Icon(Icons.videocam_off_outlined,
+                                        color: Colors.white70, size: 40),
                                     const SizedBox(height: 10),
                                     Text(
                                       l10n.get(_cameraErrorCode!),
@@ -537,26 +511,10 @@ class _TaskCameraCaptureScreenState
             const SizedBox(height: 14),
 
             if (_submissionErrorMessage != null) ...[
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFEF2F2),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFFFECACA)),
-                ),
-                child: Text(
-                  _submissionErrorMessage!,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFFB91C1C),
-                  ),
-                ),
-              ),
+              NoticeBanner.danger(_submissionErrorMessage!),
               const SizedBox(height: 12),
             ],
 
-            // Action Buttons
             if (_capturedFile == null)
               SizedBox(
                 height: 50,
@@ -564,16 +522,12 @@ class _TaskCameraCaptureScreenState
                   onPressed: (_isCameraInitializing || _cameraErrorCode != null)
                       ? null
                       : _captureLivePhoto,
-                  icon: const Icon(Icons.camera_alt),
+                  icon: const Icon(Icons.camera_alt_outlined, size: 20),
                   label: Text(
                     isBefore ? l10n.get('captureBeforeBtn') : l10n.get('captureAfterBtn'),
-                    style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor:
-                        isBefore ? const Color(0xFF1D4ED8) : const Color(0xFF15803D),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    backgroundColor: isBefore ? AppColors.primary : AppColors.success,
                   ),
                 ),
               )
@@ -582,17 +536,11 @@ class _TaskCameraCaptureScreenState
                 children: [
                   Expanded(
                     child: SizedBox(
-                      height: 48,
+                      height: 50,
                       child: OutlinedButton.icon(
                         onPressed: _isSubmitting ? null : _retakePhoto,
-                        icon: const Icon(Icons.refresh),
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
                         label: Text(l10n.get('retakeBtn')),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF0F172A),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
                       ),
                     ),
                   ),
@@ -600,7 +548,7 @@ class _TaskCameraCaptureScreenState
                   Expanded(
                     flex: 2,
                     child: SizedBox(
-                      height: 48,
+                      height: 50,
                       child: ElevatedButton.icon(
                         onPressed: _isSubmitting ? null : () => _submitPhoto(l10n),
                         icon: _isSubmitting
@@ -612,20 +560,14 @@ class _TaskCameraCaptureScreenState
                                   color: Colors.white,
                                 ),
                               )
-                            : const Icon(Icons.cloud_upload_rounded),
+                            : const Icon(Icons.check_rounded, size: 20),
                         label: Text(
                           _isSubmitting
                               ? l10n.get('uploadingText')
                               : (isBefore ? l10n.get('submitBeforeBtn') : l10n.get('submitAfterBtn')),
-                          style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor:
-                              isBefore ? const Color(0xFF1D4ED8) : const Color(0xFF15803D),
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
+                          backgroundColor: isBefore ? AppColors.primary : AppColors.success,
                         ),
                       ),
                     ),

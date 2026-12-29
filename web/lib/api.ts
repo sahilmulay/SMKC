@@ -384,6 +384,19 @@ class ApiClient {
       if (!res.ok) throw new Error(json.error?.message || 'Failed to load wards');
       return json.data;
     },
+    detectWardPublic: async (lat: number, lng: number) => {
+      const res = await fetch(`${API_BASE_URL}/complaints/detect-ward?lat=${lat}&lng=${lng}`);
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error?.message || 'Failed to detect ward');
+      return json.data as { detected: boolean; ward: { id: string; ward_number: number; name: string } | null };
+    },
+    trackTicketPublic: async (ticketCode: string) => {
+      const res = await fetch(`${API_BASE_URL}/complaints/track/${encodeURIComponent(ticketCode)}`);
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error?.message || 'Ticket not found');
+      return json.data;
+    },
+    photoUrl: (fileName: string) => `${API_BASE_URL}/complaints/photos/${encodeURIComponent(fileName)}`,
     create: async (data: {
       citizenName: string;
       citizenPhone?: string;
@@ -391,12 +404,30 @@ class ApiClient {
       category: string;
       rating?: number | null;
       description: string;
+      photoFile?: File | null;
+      latitude?: number | null;
+      longitude?: number | null;
     }) => {
-      const res = await fetch(`${API_BASE_URL}/complaints`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
-      });
+      let res: Response;
+      if (data.photoFile) {
+        const form = new FormData();
+        form.append('citizenName', data.citizenName);
+        if (data.citizenPhone) form.append('citizenPhone', data.citizenPhone);
+        if (data.wardId) form.append('wardId', data.wardId);
+        form.append('category', data.category);
+        if (data.rating != null) form.append('rating', String(data.rating));
+        form.append('description', data.description);
+        if (data.latitude != null) form.append('latitude', String(data.latitude));
+        if (data.longitude != null) form.append('longitude', String(data.longitude));
+        form.append('photo', data.photoFile);
+        res = await fetch(`${API_BASE_URL}/complaints`, { method: 'POST', body: form });
+      } else {
+        res = await fetch(`${API_BASE_URL}/complaints`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data),
+        });
+      }
       const json = await res.json();
       if (!res.ok) throw new Error(json.error?.message || 'Failed to submit complaint');
       return json.data;
@@ -406,6 +437,69 @@ class ApiClient {
         method: 'PATCH',
         body: JSON.stringify(data),
       });
+      return res.data;
+    },
+  };
+
+  // --- Leaves & Holidays ---
+  leaves = {
+    getTodaySummary: async (date?: string) => {
+      const q = date ? `?date=${encodeURIComponent(date)}` : '';
+      const res = await this.request(`/leaves/today-summary${q}`);
+      return res.data as {
+        date: string;
+        isWeeklyOff: boolean;
+        holiday: { id: string; holiday_date: string; title: string } | null;
+        onLeaveEmployeeIds: string[];
+      };
+    },
+    list: async (date?: string) => {
+      const q = date ? `?date=${encodeURIComponent(date)}` : '';
+      const res = await this.request(`/leaves${q}`);
+      return res.data;
+    },
+    create: async (data: {
+      employeeId: string;
+      leaveDate: string;
+      leaveType: string;
+      reason?: string;
+      status?: 'PENDING' | 'APPROVED' | 'REJECTED';
+    }) => {
+      const res = await this.request('/leaves', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+      return res.data;
+    },
+    updateStatus: async (id: string, status: 'PENDING' | 'APPROVED' | 'REJECTED') => {
+      const res = await this.request(`/leaves/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      return res.data;
+    },
+    listHolidays: async () => {
+      const res = await this.request('/leaves/holidays');
+      return res.data;
+    },
+    addHoliday: async (data: { holidayDate: string; title: string }) => {
+      const res = await this.request('/leaves/holidays', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+      return res.data;
+    },
+    deleteHoliday: async (id: string) => {
+      const res = await this.request(`/leaves/holidays/${id}`, { method: 'DELETE' });
+      return res.data;
+    },
+  };
+
+  // --- Audit Logs ---
+  auditLogs = {
+    list: async (params?: { limit?: number; action?: string }) => {
+      const query = new URLSearchParams(cleanParams(params)).toString();
+      const res = await this.request(`/audit-logs${query ? `?${query}` : ''}`);
       return res.data;
     },
   };

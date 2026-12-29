@@ -49,7 +49,18 @@ export class TrackingService {
     let eventsCount = 0;
     let latestStatus: GeofenceStatus = previousStatus;
 
-    // Sort batch points by chronological device timestamp
+    // Sort batch points by chronological device timestamp and reject future clock skew (>5 min)
+    const maxAllowedMs = Date.now() + 5 * 60 * 1000;
+    for (const p of points) {
+      const ts = Date.parse(p.timestamp);
+      if (Number.isNaN(ts) || ts > maxAllowedMs) {
+        throw AppError.badRequest(
+          'Location batch contains an invalid or future device timestamp',
+          'CLOCK_SKEW_REJECTED'
+        );
+      }
+    }
+
     const sortedPoints = [...points].sort(
       (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
     );
@@ -119,6 +130,17 @@ export class TrackingService {
     }
 
     const ingested = await trackingRepository.insertBatch(preparedBatch);
+
+    const mockCount = preparedBatch.filter((p) => p.isMock === 1).length;
+    if (mockCount > 0) {
+      await auditRepository.createAuditLog({
+        userId: null,
+        action: 'SPOOFING_MOCK_GPS_DETECTED',
+        entityType: 'TRACKING_SESSION',
+        entityId: session.id,
+        newValues: { employeeId, mockPointCount: mockCount },
+      });
+    }
 
     return {
       ingestedCount: ingested,

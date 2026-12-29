@@ -4,6 +4,7 @@ import { GuidanceDecision } from '../guidance/guidanceEngine';
 import { voiceService } from '../guidance/voiceService';
 import { useApp } from '../context/AppContext';
 import { t } from '../i18n/translations';
+import { Colors, Radius } from '../theme/tokens';
 
 interface Props {
   decision: GuidanceDecision;
@@ -72,55 +73,72 @@ export function NextStepGuidanceCard({ decision, showMuteControl = true }: Props
 
   return (
     <View style={styles.card}>
-      <View style={styles.headerRow}>
-        <View style={styles.headerTextWrap}>
-          <Text style={styles.kicker}>{t(language, 'guidanceCardHeader')}</Text>
-          <Text style={styles.title}>{decision.stepTitle}</Text>
+      <View style={styles.accentBar} />
+      <View style={styles.content}>
+        <View style={styles.headerRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.kicker}>{t(language, 'guidanceCardHeader')}</Text>
+            <Text style={styles.title}>{decision.stepTitle}</Text>
+          </View>
+          {showMuteControl && (
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={toggleMute}
+              style={[styles.muteChip, isMuted && styles.muteChipMuted]}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.muteText, isMuted && styles.muteTextMuted]}>
+                {isMuted ? t(language, 'voiceMuteLabel') : t(language, 'voiceUnmuteLabel')}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
-        {showMuteControl && (
-          <TouchableOpacity
-            onPress={toggleMute}
-            style={[styles.muteBtn, isMuted ? styles.muteBtnMuted : styles.muteBtnActive]}
-            accessibilityRole="button"
-          >
-            <Text style={[styles.muteText, isMuted ? styles.muteTextMuted : styles.muteTextActive]}>
-              {isMuted ? `🔇 ${t(language, 'voiceMuteLabel')}` : `🔊 ${t(language, 'voiceUnmuteLabel')}`}
-            </Text>
-          </TouchableOpacity>
+
+        <Text style={styles.body}>{decision.localizedText}</Text>
+
+        {voiceWarning && (
+          <View style={styles.warningBox}>
+            <Text style={styles.warningText}>{voiceWarning}</Text>
+          </View>
         )}
+
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={handlePress}
+          style={[styles.listenPill, isPlaying && styles.stopPill]}
+          accessibilityRole="button"
+        >
+          <View style={[styles.playTriangle, isPlaying && styles.stopSquare]} />
+          <Text style={[styles.listenText, isPlaying && styles.stopText]}>
+            {isPlaying
+              ? t(language, 'voiceStopBtn')
+              : hasSpokenBefore
+              ? t(language, 'voiceReplayBtn')
+              : t(language, 'voiceListenBtn')}
+          </Text>
+        </TouchableOpacity>
       </View>
-
-      <Text style={styles.body}>{decision.localizedText}</Text>
-
-      {voiceWarning && (
-        <View style={styles.warningBox}>
-          <Text style={styles.warningText}>{voiceWarning}</Text>
-        </View>
-      )}
-
-      <TouchableOpacity
-        onPress={handlePress}
-        style={[styles.listenBtn, isPlaying && styles.stopBtn]}
-        accessibilityRole="button"
-      >
-        <Text style={styles.listenBtnText}>
-          {isPlaying
-            ? `■  ${t(language, 'voiceStopBtn')}`
-            : `🔊  ${hasSpokenBefore ? t(language, 'voiceReplayBtn') : t(language, 'voiceListenBtn')}`}
-        </Text>
-      </TouchableOpacity>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: '#93C5FD',
-    padding: 14,
-    marginBottom: 12,
+    flexDirection: 'row',
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    overflow: 'hidden',
+  },
+  accentBar: {
+    width: 4,
+    backgroundColor: Colors.primary,
+  },
+  content: {
+    flex: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
   },
   headerRow: {
     flexDirection: 'row',
@@ -128,76 +146,97 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  headerTextWrap: {
-    flex: 1,
-  },
   kicker: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
-    color: '#1D4ED8',
+    color: Colors.primary,
     textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   title: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
-    color: '#0F172A',
+    color: Colors.textPrimary,
     marginTop: 2,
   },
-  muteBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
+  muteChip: {
+    backgroundColor: Colors.primaryTint,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderWidth: 1,
+    borderColor: '#C2D4E2',
   },
-  muteBtnActive: {
-    backgroundColor: '#EFF6FF',
-  },
-  muteBtnMuted: {
-    backgroundColor: '#F1F5F9',
+  muteChipMuted: {
+    backgroundColor: Colors.surfaceSubtle,
+    borderColor: Colors.border,
   },
   muteText: {
     fontSize: 11,
-    fontWeight: '700',
-  },
-  muteTextActive: {
-    color: '#1D4ED8',
+    fontWeight: '600',
+    color: Colors.primary,
   },
   muteTextMuted: {
-    color: '#64748B',
+    color: Colors.textMuted,
   },
   body: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#0F172A',
-    lineHeight: 20,
-    marginTop: 10,
-    marginBottom: 12,
+    fontSize: 13,
+    color: Colors.textSecondary,
+    lineHeight: 19,
+    marginTop: 5,
+    marginBottom: 10,
   },
   warningBox: {
-    backgroundColor: '#FFFBEB',
+    backgroundColor: Colors.warningBg,
     borderWidth: 1,
-    borderColor: '#FCD34D',
-    borderRadius: 8,
+    borderColor: Colors.warningBorder,
+    borderRadius: Radius.sm,
     padding: 8,
     marginBottom: 10,
   },
   warningText: {
     fontSize: 11,
-    fontWeight: '600',
-    color: '#92400E',
+    fontWeight: '500',
+    color: Colors.warning,
   },
-  listenBtn: {
-    backgroundColor: '#1D4ED8',
-    borderRadius: 8,
-    minHeight: 46,
+  listenPill: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    alignSelf: 'flex-start',
+    backgroundColor: Colors.primaryTint,
+    borderWidth: 1,
+    borderColor: '#C2D4E2',
+    borderRadius: Radius.sm + 2,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    gap: 7,
   },
-  stopBtn: {
-    backgroundColor: '#B91C1C',
+  stopPill: {
+    backgroundColor: Colors.dangerBg,
+    borderColor: Colors.dangerBorder,
   },
-  listenBtnText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
+  playTriangle: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 8,
+    borderTopWidth: 5,
+    borderBottomWidth: 5,
+    borderLeftColor: Colors.primary,
+    borderTopColor: 'transparent',
+    borderBottomColor: 'transparent',
+  },
+  stopSquare: {
+    width: 8,
+    height: 8,
+    borderWidth: 0,
+    backgroundColor: Colors.danger,
+  },
+  listenText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.primary,
+  },
+  stopText: {
+    color: Colors.danger,
   },
 });
