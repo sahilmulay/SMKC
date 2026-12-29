@@ -111,14 +111,21 @@ export function SupervisorDashboardScreen() {
               : t(language, 'notCheckedIn')}
           </Text>
 
-          <TouchableOpacity
-            onPress={() => setCameraMode(isTracking ? 'checkout' : 'checkin')}
-            style={[styles.btn, isTracking ? styles.checkOutBtn : styles.checkInBtn]}
-          >
-            <Text style={styles.btnText}>
-              {isTracking ? t(language, 'checkOutBtn') : t(language, 'checkInBtn')}
-            </Text>
-          </TouchableOpacity>
+          {attendance.status === 'CHECKED_OUT' ? (
+            <View style={styles.completedBanner}>
+              <Text style={styles.completedBannerTitle}>{t(language, 'shiftCompleted')}</Text>
+              <Text style={styles.completedBannerText}>{t(language, 'gCheckoutSuccessText')}</Text>
+            </View>
+          ) : (
+            <TouchableOpacity
+              onPress={() => setCameraMode(isTracking ? 'checkout' : 'checkin')}
+              style={[styles.btn, isTracking ? styles.checkOutBtn : styles.checkInBtn]}
+            >
+              <Text style={styles.btnText}>
+                {isTracking ? t(language, 'checkOutBtn') : t(language, 'checkInBtn')}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Strict Check-In Gate: hide all ward staff data unless supervisor is checked in */}
@@ -189,6 +196,16 @@ const styles = StyleSheet.create({
   checkInBtn: { backgroundColor: '#15803D' },
   checkOutBtn: { backgroundColor: '#B91C1C' },
   btnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  completedBanner: {
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    borderRadius: 10,
+    padding: 12,
+    alignItems: 'center',
+  },
+  completedBannerTitle: { fontSize: 14, fontWeight: '800', color: '#1D4ED8', marginBottom: 2 },
+  completedBannerText: { fontSize: 12, color: '#1E3A8A', textAlign: 'center', lineHeight: 17 },
   lockedCard: {
     backgroundColor: '#F8FAFC',
     borderWidth: 1,

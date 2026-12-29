@@ -217,15 +217,22 @@ export function EmployeeDashboardScreen() {
           </View>
         )}
 
-        {/* Primary Action Button (Green Check-In / Red Check-Out) */}
-        <TouchableOpacity
-          onPress={() => setCameraMode(isTracking ? 'checkout' : 'checkin')}
-          style={[styles.primaryBtn, isTracking ? styles.checkOutBtn : styles.checkInBtn]}
-        >
-          <Text style={styles.primaryBtnText}>
-            {isTracking ? t(language, 'checkOutBtn') : t(language, 'checkInBtn')}
-          </Text>
-        </TouchableOpacity>
+        {/* Primary Action Button (hidden once shift is completed) */}
+        {isCheckedOut ? (
+          <View style={styles.completedBanner}>
+            <Text style={styles.completedBannerTitle}>{t(language, 'shiftCompleted')}</Text>
+            <Text style={styles.completedBannerText}>{t(language, 'gCheckoutSuccessText')}</Text>
+          </View>
+        ) : (
+          <TouchableOpacity
+            onPress={() => setCameraMode(isTracking ? 'checkout' : 'checkin')}
+            style={[styles.primaryBtn, isTracking ? styles.checkOutBtn : styles.checkInBtn]}
+          >
+            <Text style={styles.primaryBtnText}>
+              {isTracking ? t(language, 'checkOutBtn') : t(language, 'checkInBtn')}
+            </Text>
+          </TouchableOpacity>
+        )}
 
         <Text style={styles.phaseNote}>{t(language, 'expoGoPhaseNotice')}</Text>
       </ScrollView>
@@ -294,6 +301,16 @@ const styles = StyleSheet.create({
   shiftMeta: { marginTop: 8, gap: 3 },
   metaLine: { fontSize: 13, color: '#334155' },
   hintText: { fontSize: 12, color: '#6B7280', marginTop: 8, lineHeight: 17 },
+  completedBanner: {
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    borderRadius: 12,
+    padding: 16,
+    alignItems: 'center',
+  },
+  completedBannerTitle: { fontSize: 15, fontWeight: '800', color: '#1D4ED8', marginBottom: 4 },
+  completedBannerText: { fontSize: 13, color: '#1E3A8A', textAlign: 'center', lineHeight: 18 },
   syncBtn: {
     marginTop: 8,
     backgroundColor: '#EFF6FF',
