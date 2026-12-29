@@ -1,5 +1,5 @@
 import { Pool, PoolClient } from 'pg';
-import sqlite3 from 'sqlite3';
+import type sqlite3Type from 'sqlite3';
 import fs from 'fs';
 import path from 'path';
 import { config } from '../config';
@@ -93,10 +93,11 @@ class PostgresAdapter implements IDatabaseConnection {
 }
 
 class SQLiteAdapter implements IDatabaseConnection {
-  private db: sqlite3.Database;
+  private db: sqlite3Type.Database;
   private inTransaction: boolean = false;
 
   constructor(filePath: string) {
+    const sqlite3 = require('sqlite3') as typeof sqlite3Type;
     const dir = path.dirname(filePath);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
