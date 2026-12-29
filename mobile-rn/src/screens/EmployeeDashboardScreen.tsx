@@ -7,6 +7,7 @@ import { useApp } from '../context/AppContext';
 import { AppHeader } from '../components/AppHeader';
 import { NextStepGuidanceCard } from '../components/NextStepGuidanceCard';
 import { evaluateGuidance } from '../guidance/guidanceEngine';
+import { useForegroundTracking } from '../hooks/useForegroundTracking';
 import { t, translateBoundaryStatus } from '../i18n/translations';
 import { CameraCaptureScreen } from './CameraCaptureScreen';
 
@@ -31,6 +32,11 @@ export function EmployeeDashboardScreen() {
       .catch(() => undefined);
   }, []);
 
+  const isTracking = attendance.status === 'PRESENT_TRACKING';
+  const isCheckedOut = attendance.status === 'CHECKED_OUT';
+
+  useForegroundTracking(isTracking && locGranted && cameraMode === 'none');
+
   if (cameraMode !== 'none') {
     return (
       <CameraCaptureScreen
@@ -41,8 +47,6 @@ export function EmployeeDashboardScreen() {
   }
 
   const emp = user?.employee;
-  const isTracking = attendance.status === 'PRESENT_TRACKING';
-  const isCheckedOut = attendance.status === 'CHECKED_OUT';
 
   const decision = evaluateGuidance({
     userId: user?.id,

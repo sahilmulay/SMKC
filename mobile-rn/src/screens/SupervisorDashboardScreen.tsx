@@ -6,6 +6,7 @@ import { apiClient } from '../api/client';
 import { AppHeader } from '../components/AppHeader';
 import { NextStepGuidanceCard } from '../components/NextStepGuidanceCard';
 import { evaluateGuidance } from '../guidance/guidanceEngine';
+import { useForegroundTracking } from '../hooks/useForegroundTracking';
 import { t } from '../i18n/translations';
 import { CameraCaptureScreen } from './CameraCaptureScreen';
 
@@ -39,6 +40,10 @@ export function SupervisorDashboardScreen() {
     }
   }, [attendance.status, loadWardData]);
 
+  const isTracking = attendance.status === 'PRESENT_TRACKING';
+
+  useForegroundTracking(isTracking && cameraMode === 'none');
+
   if (cameraMode !== 'none') {
     return (
       <CameraCaptureScreen
@@ -47,8 +52,6 @@ export function SupervisorDashboardScreen() {
       />
     );
   }
-
-  const isTracking = attendance.status === 'PRESENT_TRACKING';
   const decision = evaluateGuidance({
     userId: user?.id,
     userRole: 'supervisor',
