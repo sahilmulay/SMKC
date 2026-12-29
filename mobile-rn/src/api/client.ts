@@ -259,6 +259,16 @@ export const apiClient = {
     return request('/tracking/live');
   },
 
+  async getWardGeoJson(): Promise<Record<string, unknown>> {
+    return request('/wards/geojson');
+  },
+
+  async getEmployeeTrail(
+    employeeId: string
+  ): Promise<Array<{ latitude: number; longitude: number; accuracy: number; device_timestamp: string }>> {
+    return request(`/tracking/${encodeURIComponent(employeeId)}/trail`);
+  },
+
   async sendLocationBatch(
     locations: Array<{
       latitude: number;
