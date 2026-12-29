@@ -1,43 +1,109 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as Location from 'expo-location';
-import { apiClient } from '../api/client';
+import {
+  recordAndSyncLocation,
+  startBackgroundTracking,
+  stopBackgroundTracking,
+} from '../services/backgroundTracking';
+import { offlineQueue } from '../storage/offlineQueue';
 
 const MIN_SEND_INTERVAL_MS = 15_000;
 const WATCH_TIME_INTERVAL_MS = 30_000;
 const WATCH_DISTANCE_METERS = 20;
 
-/**
- * Sends foreground GPS updates to POST /tracking/locations/batch while the
- * worker is on active duty (PRESENT_TRACKING). Background tracking when the app
- * is closed belongs to Phase 2's native development build.
- */
-export function useForegroundTracking(enabled: boolean): void {
+export interface TrackingSyncState {
+  pendingCount: number;
+  isBackgroundActive: boolean;
+  bgPermissionGranted: boolean;
+  isSyncing: boolean;
+  requestBackgroundPermission: () => Promise<void>;
+  syncNow: () => Promise<void>;
+}
+
+export function useForegroundTracking(
+  enabled: boolean,
+  options?: {
+    userId?: string;
+    notificationTitle?: string;
+    notificationBody?: string;
+  }
+): TrackingSyncState {
   const lastSentAtRef = useRef<number>(0);
+  const userId = options?.userId || '';
+  const notificationTitle = options?.notificationTitle || 'SMKC GeoPresence Duty Active';
+  const notificationBody =
+    options?.notificationBody || 'Recording 5-minute duty location updates.';
+
+  const [pendingCount, setPendingCount] = useState(0);
+  const [isBackgroundActive, setIsBackgroundActive] = useState(false);
+  const [bgPermissionGranted, setBgPermissionGranted] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  const refreshPending = useCallback(async () => {
+    try {
+      const cnt = await offlineQueue.getPendingCount(userId || undefined);
+      setPendingCount(cnt);
+    } catch {
+      // ignore
+    }
+  }, [userId]);
+
+  const syncNow = useCallback(async () => {
+    if (!userId) return;
+    setIsSyncing(true);
+    try {
+      const res = await offlineQueue.flushOfflineQueue(userId);
+      setPendingCount(res.pendingCount);
+    } finally {
+      setIsSyncing(false);
+    }
+  }, [userId]);
+
+  const requestBackgroundPermission = useCallback(async () => {
+    try {
+      const fg = await Location.requestForegroundPermissionsAsync();
+      if (fg.status !== 'granted') return;
+      const bg = await Location.requestBackgroundPermissionsAsync();
+      const granted = bg.status === 'granted';
+      setBgPermissionGranted(granted);
+      if (granted && enabled) {
+        const res = await startBackgroundTracking({ notificationTitle, notificationBody });
+        setIsBackgroundActive(res.started);
+      }
+    } catch {
+      // ignore if unavailable
+    }
+  }, [enabled, notificationBody, notificationTitle]);
 
   useEffect(() => {
-    if (!enabled) return;
+    Location.getBackgroundPermissionsAsync()
+      .then((res) => setBgPermissionGranted(res.status === 'granted'))
+      .catch(() => setBgPermissionGranted(false));
+    void refreshPending();
+  }, [refreshPending]);
+
+  useEffect(() => {
+    if (!enabled) {
+      setIsBackgroundActive(false);
+      void stopBackgroundTracking();
+      return;
+    }
 
     let cancelled = false;
     let subscription: Location.LocationSubscription | null = null;
     let fallbackTimer: ReturnType<typeof setInterval> | null = null;
 
     const sendCoords = async (coords: Location.LocationObjectCoords, timestampMs?: number) => {
-      if (cancelled) return;
+      if (cancelled || !userId) return;
       const now = Date.now();
       if (now - lastSentAtRef.current < MIN_SEND_INTERVAL_MS) return;
       lastSentAtRef.current = now;
 
       try {
-        await apiClient.sendLocationBatch([
-          {
-            latitude: coords.latitude,
-            longitude: coords.longitude,
-            accuracy: Math.max(0, coords.accuracy ?? 20),
-            timestamp: new Date(timestampMs || now).toISOString(),
-          },
-        ]);
+        const res = await recordAndSyncLocation(userId, coords, timestampMs);
+        if (!cancelled) setPendingCount(res.pendingCount);
       } catch {
-        // Ignore transient network errors; next interval/move will retry.
+        await refreshPending();
       }
     };
 
@@ -46,7 +112,12 @@ export function useForegroundTracking(enabled: boolean): void {
         const perm = await Location.getForegroundPermissionsAsync();
         if (perm.status !== 'granted' || cancelled) return;
 
-        // Send an immediate ping on entering active duty (or logging in on another device)
+        // Start native 5-min background service (gracefully falls back in Expo Go)
+        const bgRes = await startBackgroundTracking({ notificationTitle, notificationBody });
+        if (!cancelled) setIsBackgroundActive(bgRes.started);
+
+        // Flush any queued offline points and send an immediate ping
+        await syncNow();
         const current = await Location.getCurrentPositionAsync({
           accuracy: Location.Accuracy.Balanced,
         });
@@ -88,5 +159,14 @@ export function useForegroundTracking(enabled: boolean): void {
       subscription?.remove();
       if (fallbackTimer) clearInterval(fallbackTimer);
     };
-  }, [enabled]);
+  }, [enabled, userId, notificationTitle, notificationBody, refreshPending, syncNow]);
+
+  return {
+    pendingCount,
+    isBackgroundActive,
+    bgPermissionGranted,
+    isSyncing,
+    requestBackgroundPermission,
+    syncNow,
+  };
 }

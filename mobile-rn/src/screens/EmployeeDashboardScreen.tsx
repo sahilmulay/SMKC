@@ -35,7 +35,11 @@ export function EmployeeDashboardScreen() {
   const isTracking = attendance.status === 'PRESENT_TRACKING';
   const isCheckedOut = attendance.status === 'CHECKED_OUT';
 
-  useForegroundTracking(isTracking && locGranted && cameraMode === 'none');
+  const trackingState = useForegroundTracking(isTracking && locGranted && cameraMode === 'none', {
+    userId: user?.id,
+    notificationTitle: t(language, 'trackingNotificationTitle'),
+    notificationBody: t(language, 'trackingNotificationBody'),
+  });
 
   if (cameraMode !== 'none') {
     return (
@@ -178,6 +182,41 @@ export function EmployeeDashboardScreen() {
           )}
         </View>
 
+        {/* Location Sync & Background Tracking Card */}
+        {(isTracking || trackingState.pendingCount > 0) && (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>{t(language, 'offlineQueueLabel')}</Text>
+            <Text style={styles.metaLine}>
+              {trackingState.isBackgroundActive
+                ? t(language, 'bgTrackingActive')
+                : t(language, 'bgTrackingForegroundOnly')}
+            </Text>
+            <Text style={styles.metaLine}>
+              {trackingState.pendingCount > 0
+                ? `${t(language, 'pendingPointsText')} ${trackingState.pendingCount}`
+                : t(language, 'allSyncedText')}
+            </Text>
+            {!trackingState.bgPermissionGranted && (
+              <TouchableOpacity
+                onPress={trackingState.requestBackgroundPermission}
+                style={styles.syncBtn}
+              >
+                <Text style={styles.syncBtnText}>{t(language, 'grantBgLocationBtn')}</Text>
+              </TouchableOpacity>
+            )}
+            {trackingState.pendingCount > 0 && (
+              <TouchableOpacity
+                onPress={trackingState.syncNow}
+                disabled={trackingState.isSyncing}
+                style={styles.syncBtn}
+              >
+                <Text style={styles.syncBtnText}>{t(language, 'syncNowBtn')}</Text>
+              </TouchableOpacity>
+            )}
+            <Text style={styles.hintText}>{t(language, 'batteryOptHint')}</Text>
+          </View>
+        )}
+
         {/* Primary Action Button (Green Check-In / Red Check-Out) */}
         <TouchableOpacity
           onPress={() => setCameraMode(isTracking ? 'checkout' : 'checkin')}
@@ -254,6 +293,17 @@ const styles = StyleSheet.create({
   statusAmber: { color: '#B45309' },
   shiftMeta: { marginTop: 8, gap: 3 },
   metaLine: { fontSize: 13, color: '#334155' },
+  hintText: { fontSize: 12, color: '#6B7280', marginTop: 8, lineHeight: 17 },
+  syncBtn: {
+    marginTop: 8,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  syncBtnText: { color: '#1D4ED8', fontSize: 14, fontWeight: '700' },
   primaryBtn: {
     borderRadius: 12,
     minHeight: 56,

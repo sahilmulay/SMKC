@@ -4,6 +4,7 @@ import { apiClient, AuthUser, TodayAttendanceResponse, ApiError } from '../api/c
 import { secureStorage } from '../storage/secureStorage';
 import { AppLang } from '../i18n/translations';
 import { voiceService } from '../guidance/voiceService';
+import { stopBackgroundTracking } from '../services/backgroundTracking';
 
 interface AppContextValue {
   isBootstrapping: boolean;
@@ -150,6 +151,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    await stopBackgroundTracking();
     const rt = await secureStorage.getRefreshToken();
     await apiClient.logout(rt);
     await secureStorage.clearSession();

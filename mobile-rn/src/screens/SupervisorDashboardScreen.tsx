@@ -42,7 +42,11 @@ export function SupervisorDashboardScreen() {
 
   const isTracking = attendance.status === 'PRESENT_TRACKING';
 
-  useForegroundTracking(isTracking && cameraMode === 'none');
+  useForegroundTracking(isTracking && cameraMode === 'none', {
+    userId: user?.id,
+    notificationTitle: t(language, 'trackingNotificationTitle'),
+    notificationBody: t(language, 'trackingNotificationBody'),
+  });
 
   if (cameraMode !== 'none') {
     return (
