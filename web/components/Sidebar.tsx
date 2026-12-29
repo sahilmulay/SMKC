@@ -27,7 +27,7 @@ export function Sidebar() {
   const { lang, setLang, t } = useLanguage();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const isSuperAdmin = hasRole('SUPER_ADMIN');
+  const isSuperAdmin = hasRole('SUPER_ADMIN', 'ADMIN');
   const isRestrictedSupervisor =
     hasRole('SUPERVISOR') &&
     !hasRole('SUPER_ADMIN', 'ADMIN', 'DEPARTMENT_OFFICER');
@@ -38,7 +38,7 @@ export function Sidebar() {
     { label: 'Work Photos', href: '/work-photos', icon: Camera, supervisorHidden: false, superAdminHidden: true },
     { label: t('navEmployees'), href: '/employees', icon: Users, supervisorHidden: false, superAdminHidden: false },
     { label: t('navWards'), href: '/wards', icon: Layers, supervisorHidden: true, superAdminHidden: false },
-    { label: t('navBreaches'), href: '/geofence-events', icon: ShieldAlert, supervisorHidden: false, superAdminHidden: false },
+    { label: t('navBreaches'), href: '/geofence-events', icon: ShieldAlert, supervisorHidden: false, superAdminHidden: true },
     { label: t('navReports'), href: '/reports', icon: FileSpreadsheet, supervisorHidden: false, superAdminHidden: false },
     { label: t('navComplaints'), href: '/complaints', icon: MessageSquareWarning, supervisorHidden: false, superAdminHidden: false },
     { label: t('navDepartments'), href: '/departments', icon: Building2, supervisorHidden: true, superAdminHidden: false },

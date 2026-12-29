@@ -16,14 +16,15 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
 
   const isPublicRoute = pathname === '/login' || pathname === '/' || pathname === '/feedback';
-  const isSuperAdmin = hasRole('SUPER_ADMIN');
+  const isSuperAdmin = hasRole('SUPER_ADMIN', 'ADMIN');
   const isRestrictedSupervisor =
     hasRole('SUPERVISOR') &&
     !hasRole('SUPER_ADMIN', 'ADMIN', 'DEPARTMENT_OFFICER');
   const isRoleBlockedRoute =
     (isRestrictedSupervisor &&
       (pathname.startsWith('/wards') || pathname.startsWith('/departments'))) ||
-    (isSuperAdmin && pathname.startsWith('/work-photos'));
+    (isSuperAdmin &&
+      (pathname.startsWith('/work-photos') || pathname.startsWith('/geofence-events')));
 
   useEffect(() => {
     if (!loading && !isPublicRoute && !user) {

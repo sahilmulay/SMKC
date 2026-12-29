@@ -35,7 +35,7 @@ export default function SettingsPage() {
 
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
-  const isSuperAdmin = hasRole('SUPER_ADMIN');
+  const isSuperAdmin = hasRole('SUPER_ADMIN', 'ADMIN');
   const isRestrictedSupervisor =
     hasRole('SUPERVISOR') &&
     !hasRole('SUPER_ADMIN', 'ADMIN', 'DEPARTMENT_OFFICER');
@@ -52,8 +52,10 @@ export default function SettingsPage() {
           <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
             <Settings className="w-6 h-6 text-blue-700" />
             <span>
-              {isSuperAdmin
+              {hasRole('SUPER_ADMIN')
                 ? 'Super Admin Settings'
+                : isSuperAdmin
+                ? 'Admin Settings'
                 : isRestrictedSupervisor
                 ? 'Supervisor Settings'
                 : t('settingsTitle')}

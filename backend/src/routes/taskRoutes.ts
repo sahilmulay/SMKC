@@ -6,6 +6,7 @@ import { employeeRepository } from '../repositories/employeeRepository';
 import { taskRepository } from '../repositories/taskRepository';
 import { photoStorageService } from '../services/photoStorageService';
 import { AppError } from '../utils/errors';
+import { getIstDateString } from '../utils/istDate';
 
 const router = Router();
 
@@ -173,7 +174,7 @@ router.post(
         );
       }
 
-      const todayStr = new Date().toISOString().split('T')[0];
+      const todayStr = getIstDateString();
       const todayAtt = await attendanceRepository.findTodayAttendance(req.user!.employeeId!, todayStr);
       if (!todayAtt) {
         throw AppError.forbidden(
@@ -262,7 +263,7 @@ router.post(
         );
       }
 
-      const todayStr = new Date().toISOString().split('T')[0];
+      const todayStr = getIstDateString();
       const todayAtt = await attendanceRepository.findTodayAttendance(req.user!.employeeId!, todayStr);
       if (!todayAtt) {
         throw AppError.forbidden(

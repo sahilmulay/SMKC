@@ -1,8 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useState } from 'react';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
-import { apiClient } from '../api/client';
 import { AppHeader } from '../components/AppHeader';
 import { NextStepGuidanceCard } from '../components/NextStepGuidanceCard';
 import { evaluateGuidance } from '../guidance/guidanceEngine';
@@ -12,32 +11,6 @@ import { CameraCaptureScreen } from './CameraCaptureScreen';
 export function SupervisorDashboardScreen() {
   const { user, language, attendance, refreshAttendance } = useApp();
   const [cameraMode, setCameraMode] = useState<'none' | 'checkin' | 'checkout'>('none');
-  const [employees, setEmployees] = useState<Record<string, unknown>[]>([]);
-  const [liveStaff, setLiveStaff] = useState<Record<string, unknown>[]>([]);
-  const [loadingWard, setLoadingWard] = useState(false);
-
-  const loadWardData = useCallback(async () => {
-    setLoadingWard(true);
-    try {
-      const [emps, live] = await Promise.all([
-        apiClient.getWardEmployees(),
-        apiClient.getLiveTracking(),
-      ]);
-      const selfId = user?.employee?.id;
-      setEmployees(emps.filter((e) => !selfId || String(e.id) !== selfId));
-      setLiveStaff(live.filter((e) => !selfId || String(e.employee_id) !== selfId));
-    } catch {
-      // handled gracefully
-    } finally {
-      setLoadingWard(false);
-    }
-  }, [user?.employee?.id]);
-
-  useEffect(() => {
-    if (attendance.status === 'PRESENT_TRACKING') {
-      loadWardData();
-    }
-  }, [attendance.status, loadWardData]);
 
   if (cameraMode !== 'none') {
     return (
@@ -61,31 +34,17 @@ export function SupervisorDashboardScreen() {
     <SafeAreaView style={styles.safe}>
       <AppHeader
         subtitle={t(language, 'supConsoleTitle')}
-        onRefresh={() => {
-          refreshAttendance();
-          if (isTracking) loadWardData();
-        }}
+        onRefresh={refreshAttendance}
       />
 
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        refreshControl={
-          <RefreshControl
-            refreshing={loadingWard}
-            onRefresh={() => {
-              refreshAttendance();
-              if (isTracking) loadWardData();
-            }}
-          />
-        }
-      >
+      <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.noticeBox}>
           <Text style={styles.noticeText}>{t(language, 'draftNoticeShort')}</Text>
         </View>
 
         <NextStepGuidanceCard decision={decision} />
 
-        {/* Supervisor Identity & Self Attendance */}
+        {/* Supervisor Identity & Self Attendance Only */}
         <View style={styles.card}>
           <Text style={styles.name}>{user?.fullName || ''}</Text>
           <Text style={styles.role}>SUPERVISOR</Text>
@@ -114,34 +73,12 @@ export function SupervisorDashboardScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Strict Check-In Gate: hide all ward staff data unless supervisor is checked in */}
-        {!isTracking ? (
-          <View style={styles.lockedCard}>
-            <Text style={styles.lockedText}>{t(language, 'supCheckInUnlockDesc')}</Text>
-          </View>
-        ) : (
-          <>
-            <View style={styles.kpiRow}>
-              <View style={styles.kpiCard}>
-                <Text style={styles.kpiVal}>{employees.length}</Text>
-                <Text style={styles.kpiLabel}>{t(language, 'supAssignedStaff')}</Text>
-              </View>
-              <View style={styles.kpiCard}>
-                <Text style={[styles.kpiVal, { color: '#15803D' }]}>{liveStaff.length}</Text>
-                <Text style={styles.kpiLabel}>{t(language, 'supActiveDuty')}</Text>
-              </View>
-            </View>
-
-            {employees.map((emp) => (
-              <View key={String(emp.id)} style={styles.staffCard}>
-                <Text style={styles.staffName}>{String(emp.full_name || '')}</Text>
-                <Text style={styles.staffMeta}>
-                  {String(emp.employee_code || '')} • {String(emp.designation || '')}
-                </Text>
-              </View>
-            ))}
-          </>
-        )}
+        <View style={styles.infoCard}>
+          <Text style={styles.infoTitle}>Web Portal for Ward Details</Text>
+          <Text style={styles.infoText}>
+            Use the mobile app only to mark your attendance. Log in to the SMKC web portal to view ward employees, attendance selfies, official reports, and citizen complaints.
+          </Text>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -164,7 +101,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#CBD5E1',
     borderRadius: 12,
-    padding: 14,
+    padding: 16,
     marginBottom: 12,
   },
   name: { fontSize: 16, fontWeight: '700', color: '#0F172A' },
@@ -175,42 +112,20 @@ const styles = StyleSheet.create({
   statusAmber: { color: '#B45309' },
   btn: {
     borderRadius: 10,
-    minHeight: 48,
+    minHeight: 50,
     alignItems: 'center',
     justifyContent: 'center',
   },
   checkInBtn: { backgroundColor: '#15803D' },
   checkOutBtn: { backgroundColor: '#B91C1C' },
   btnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
-  lockedCard: {
+  infoCard: {
     backgroundColor: '#F8FAFC',
     borderWidth: 1,
     borderColor: '#CBD5E1',
     borderRadius: 12,
-    padding: 20,
-    alignItems: 'center',
+    padding: 16,
   },
-  lockedText: { fontSize: 13, color: '#475569', textAlign: 'center', fontWeight: '600' },
-  kpiRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
-  kpiCard: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 10,
-    padding: 12,
-    alignItems: 'center',
-  },
-  kpiVal: { fontSize: 22, fontWeight: '700', color: '#1D4ED8' },
-  kpiLabel: { fontSize: 12, color: '#475569', fontWeight: '600', marginTop: 2 },
-  staffCard: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 8,
-  },
-  staffName: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
-  staffMeta: { fontSize: 12, color: '#475569', marginTop: 2 },
+  infoTitle: { fontSize: 13, fontWeight: '700', color: '#0F172A', marginBottom: 4 },
+  infoText: { fontSize: 12, color: '#475569', lineHeight: 18 },
 });

@@ -64,5 +64,7 @@ export const config = {
     geofenceToleranceMeters: parseFloat(process.env.GEOFENCE_TOLERANCE_METERS || '25.0'),
     appMinSupportedVersion: process.env.APP_MIN_SUPPORTED_VERSION || '1.0.0',
     appLatestVersion: process.env.APP_LATEST_VERSION || '1.0.0',
+    shiftStartTime: process.env.SHIFT_START_TIME || '09:00',
+    gracePeriodMinutes: parseInt(process.env.GRACE_PERIOD_MINUTES || '15', 10),
   },
 };

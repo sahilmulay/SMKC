@@ -18,6 +18,10 @@ export interface AttendanceRecord {
   check_out_status: string | null;
   total_duty_minutes: number;
   final_status: string;
+  shift_start_time?: string;
+  grace_period_minutes?: number;
+  punctuality_status?: 'ON_TIME' | 'LATE' | string;
+  late_minutes?: number;
   created_at: string;
   updated_at: string;
 
@@ -35,9 +39,30 @@ export interface AttendanceRecord {
 }
 
 export class AttendanceRepository {
+  private columnsEnsured = false;
+
   constructor(private connection: IDatabaseConnection = db) {}
 
+  async ensurePunctualityColumns(): Promise<void> {
+    if (this.columnsEnsured) return;
+    const alters = [
+      "ALTER TABLE attendance ADD COLUMN shift_start_time TEXT DEFAULT '09:00'",
+      'ALTER TABLE attendance ADD COLUMN grace_period_minutes INTEGER DEFAULT 15',
+      "ALTER TABLE attendance ADD COLUMN punctuality_status TEXT DEFAULT 'ON_TIME'",
+      'ALTER TABLE attendance ADD COLUMN late_minutes INTEGER DEFAULT 0',
+    ];
+    for (const stmt of alters) {
+      try {
+        await this.connection.execute(stmt);
+      } catch {
+        // Column already exists
+      }
+    }
+    this.columnsEnsured = true;
+  }
+
   async findTodayAttendance(employeeId: string, dateStr: string): Promise<AttendanceRecord | null> {
+    await this.ensurePunctualityColumns();
     const sql = `
       SELECT 
         a.*,
@@ -103,6 +128,10 @@ export class AttendanceRepository {
     accuracy: number;
     checkInStatus: string;
     boundaryDatasetId?: string | null;
+    shiftStartTime?: string;
+    gracePeriodMinutes?: number;
+    punctualityStatus?: 'ON_TIME' | 'LATE';
+    lateMinutes?: number;
     photo: {
       filePath: string;
       fileSizeBytes: number;
@@ -110,6 +139,7 @@ export class AttendanceRepository {
       photoHash: string;
     };
   }): Promise<AttendanceRecord> {
+    await this.ensurePunctualityColumns();
     const attendanceId = uuidv4();
     const photoId = uuidv4();
     const trackingSessionId = uuidv4();
@@ -121,9 +151,11 @@ export class AttendanceRepository {
         `INSERT INTO attendance (
            id, employee_id, ward_id, attendance_date,
            check_in_time, check_in_lat, check_in_lng, check_in_accuracy,
-           check_in_status, boundary_dataset_id, total_duty_minutes, final_status, created_at, updated_at
+           check_in_status, boundary_dataset_id, total_duty_minutes, final_status,
+           shift_start_time, grace_period_minutes, punctuality_status, late_minutes,
+           created_at, updated_at
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, 'PRESENT', $11, $11)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, 'PRESENT', $11, $12, $13, $14, $15, $15)`,
         [
           attendanceId,
           data.employeeId,
@@ -135,6 +167,10 @@ export class AttendanceRepository {
           data.accuracy,
           data.checkInStatus,
           data.boundaryDatasetId || null,
+          data.shiftStartTime || '09:00',
+          data.gracePeriodMinutes ?? 15,
+          data.punctualityStatus || 'ON_TIME',
+          data.lateMinutes ?? 0,
           now,
         ]
       );
@@ -294,6 +330,7 @@ export class AttendanceRepository {
     endDate?: string;
     subjectType?: 'SUPERVISOR' | 'EMPLOYEE' | 'ALL';
   }): Promise<AttendanceRecord[]> {
+    await this.ensurePunctualityColumns();
     let sql = `
       SELECT 
         a.*,

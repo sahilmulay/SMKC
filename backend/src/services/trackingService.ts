@@ -4,6 +4,7 @@ import { wardRepository } from '../repositories/wardRepository';
 import { wardService } from './wardService';
 import { auditRepository } from '../repositories/auditRepository';
 import { evaluateGeofenceStatus, GeofenceStatus } from '../utils/geo';
+import { getIstDateString } from '../utils/istDate';
 import { config } from '../config';
 import { AppError } from '../utils/errors';
 
@@ -133,7 +134,7 @@ export class TrackingService {
   }
 
   async getTrail(employeeId: string, dateStr?: string): Promise<LocationPoint[]> {
-    const targetDate = dateStr || new Date().toISOString().split('T')[0];
+    const targetDate = dateStr || getIstDateString();
     return await trackingRepository.getTrail(employeeId, targetDate);
   }
 

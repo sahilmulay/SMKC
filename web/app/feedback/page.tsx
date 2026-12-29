@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
-import { MessageSquareWarning, Star, CheckCircle2, ArrowLeft } from 'lucide-react';
+import { MessageSquareWarning, CheckCircle2, ArrowLeft } from 'lucide-react';
 
 const CATEGORIES = [
   { value: 'CLEANLINESS', label: 'Cleanliness' },
@@ -21,7 +21,6 @@ export default function CitizenFeedbackPage() {
   const [citizenPhone, setCitizenPhone] = useState('');
   const [wardId, setWardId] = useState('');
   const [category, setCategory] = useState('CLEANLINESS');
-  const [rating, setRating] = useState<number>(5);
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -41,7 +40,6 @@ export default function CitizenFeedbackPage() {
         citizenPhone: citizenPhone || undefined,
         wardId: wardId || undefined,
         category,
-        rating,
         description,
       });
       setSubmitted(true);
@@ -49,7 +47,6 @@ export default function CitizenFeedbackPage() {
       setCitizenPhone('');
       setWardId('');
       setDescription('');
-      setRating(5);
     } catch (err: any) {
       setError(err.message || 'Failed to submit feedback.');
     } finally {
@@ -151,21 +148,7 @@ export default function CitizenFeedbackPage() {
               </div>
             </div>
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Service Rating</label>
-              <div className="flex gap-1">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <button key={n} type="button" onClick={() => setRating(n)} className="p-1">
-                    <Star
-                      className={`w-6 h-6 ${
-                        n <= rating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'
-                      }`}
-                    />
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Review / Complaint *</label>
+              <label className="block font-bold text-slate-700 mb-1">Complaint Details *</label>
               <textarea
                 rows={4}
                 required

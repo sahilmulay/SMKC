@@ -31,6 +31,7 @@ type CardFilterKey = 'ALL' | 'OPEN' | 'IN_PROGRESS' | 'RESOLVED';
 
 export default function ComplaintsPage() {
   const { hasRole } = useAuth();
+  const isSuperAdmin = hasRole('SUPER_ADMIN', 'ADMIN');
   const isRestrictedSupervisor =
     hasRole('SUPERVISOR') &&
     !hasRole('SUPER_ADMIN', 'ADMIN', 'DEPARTMENT_OFFICER');
@@ -185,14 +186,16 @@ export default function ComplaintsPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/feedback"
-            target="_blank"
-            className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 rounded-lg text-xs font-bold"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-            <span>Public Form</span>
-          </Link>
+          {!isSuperAdmin && (
+            <Link
+              href="/feedback"
+              target="_blank"
+              className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 rounded-lg text-xs font-bold"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Public Form</span>
+            </Link>
+          )}
           <button
             type="button"
             onClick={fetchAll}
@@ -202,14 +205,16 @@ export default function ComplaintsPage() {
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setShowAdd(true)}
-            className="flex items-center gap-1.5 px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-bold"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add Review / Complaint</span>
-          </button>
+          {!isSuperAdmin && (
+            <button
+              type="button"
+              onClick={() => setShowAdd(true)}
+              className="flex items-center gap-1.5 px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-bold"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Review / Complaint</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -348,17 +353,19 @@ export default function ComplaintsPage() {
                       ))}
                     </div>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditing(c);
-                      setNewStatus(c.status === 'OPEN' ? 'IN_PROGRESS' : c.status);
-                      setResolutionNotes(c.resolution_notes || '');
-                    }}
-                    className="px-3 py-1 bg-slate-100 hover:bg-slate-200 rounded text-xs font-bold text-slate-800"
-                  >
-                    Update Status
-                  </button>
+                  {!isSuperAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditing(c);
+                        setNewStatus(c.status === 'OPEN' ? 'IN_PROGRESS' : c.status);
+                        setResolutionNotes(c.resolution_notes || '');
+                      }}
+                      className="px-3 py-1 bg-slate-100 hover:bg-slate-200 rounded text-xs font-bold text-slate-800"
+                    >
+                      Update Status
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -428,18 +435,20 @@ export default function ComplaintsPage() {
                         <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${statusBadge(c.status)}`}>
                           {c.status.replace(/_/g, ' ')}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveCardModal(null);
-                            setEditing(c);
-                            setNewStatus(c.status === 'OPEN' ? 'IN_PROGRESS' : c.status);
-                            setResolutionNotes(c.resolution_notes || '');
-                          }}
-                          className="px-2.5 py-1 bg-blue-700 hover:bg-blue-800 text-white rounded text-[11px] font-bold"
-                        >
-                          Update
-                        </button>
+                        {!isSuperAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveCardModal(null);
+                              setEditing(c);
+                              setNewStatus(c.status === 'OPEN' ? 'IN_PROGRESS' : c.status);
+                              setResolutionNotes(c.resolution_notes || '');
+                            }}
+                            className="px-2.5 py-1 bg-blue-700 hover:bg-blue-800 text-white rounded text-[11px] font-bold"
+                          >
+                            Update
+                          </button>
+                        )}
                       </div>
                     </div>
 

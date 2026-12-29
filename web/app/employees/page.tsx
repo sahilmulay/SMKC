@@ -20,6 +20,7 @@ import {
 
 export default function EmployeesPage() {
   const { hasRole } = useAuth();
+  const isSuperAdmin = hasRole('SUPER_ADMIN', 'ADMIN');
   const { t } = useLanguage();
   const [employees, setEmployees] = useState<any[]>([]);
   const [wards, setWards] = useState<any[]>([]);
@@ -90,7 +91,11 @@ export default function EmployeesPage() {
         api.wards.list(),
         api.departments.list(),
       ]);
-      setEmployees(empList || []);
+      setEmployees(
+        isSuperAdmin
+          ? (empList || []).filter((e: any) => e.is_supervisor === 1)
+          : empList || []
+      );
       setWards(wardList || []);
       setDepartments(deptList || []);
     } catch (err: any) {
@@ -183,7 +188,7 @@ export default function EmployeesPage() {
           <p className="text-xs text-slate-600">{t('employeesSubtitle')}</p>
         </div>
 
-        {hasRole('SUPER_ADMIN', 'ADMIN') && (
+        {hasRole('DEPARTMENT_OFFICER') && !isSuperAdmin && (
           <button
             type="button"
             onClick={() => setShowCreateModal(true)}
@@ -323,7 +328,7 @@ export default function EmployeesPage() {
                     >
                       History
                     </button>
-                    {hasRole('SUPER_ADMIN', 'ADMIN') && (
+                    {hasRole('DEPARTMENT_OFFICER') && !isSuperAdmin && (
                       <button
                         onClick={() => {
                           setSelectedEmployee(emp);
@@ -686,9 +691,24 @@ export default function EmployeesPage() {
                           Check-In: {rec.check_in_time ? new Date(rec.check_in_time).toLocaleTimeString() : '-'} • Check-Out: {rec.check_out_time ? new Date(rec.check_out_time).toLocaleTimeString() : 'ACTIVE'}
                         </span>
                       </div>
-                      <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">
-                        {rec.check_in_status || 'PENDING'}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {rec.punctuality_status && (
+                          <span
+                            className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                              rec.punctuality_status === 'LATE'
+                                ? 'bg-rose-100 text-rose-800'
+                                : 'bg-emerald-100 text-emerald-800'
+                            }`}
+                          >
+                            {rec.punctuality_status === 'LATE'
+                              ? `LATE (${rec.late_minutes || 0}m)`
+                              : 'ON TIME'}
+                          </span>
+                        )}
+                        <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">
+                          {rec.check_in_status || 'PENDING'}
+                        </span>
+                      </div>
                     </div>
                     <p className="text-[11px] text-slate-600">
                       GPS: {rec.check_in_lat?.toFixed?.(5) ?? rec.check_in_lat}, {rec.check_in_lng?.toFixed?.(5) ?? rec.check_in_lng} (±{Math.round(rec.check_in_accuracy || 0)}m)
