@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import * as Updates from 'expo-updates';
 import './src/services/backgroundTracking';
 import { AppProvider, useApp } from './src/context/AppContext';
 import { resolveGuidanceRole } from './src/guidance/guidanceEngine';
@@ -37,6 +38,21 @@ function RootNavigator() {
 }
 
 export default function App() {
+  useEffect(() => {
+    if (__DEV__) return;
+    (async () => {
+      try {
+        const res = await Updates.checkForUpdateAsync();
+        if (res.isAvailable) {
+          await Updates.fetchUpdateAsync();
+          await Updates.reloadAsync();
+        }
+      } catch {
+        // Offline or running inside Expo Go; ignore safely
+      }
+    })();
+  }, []);
+
   return (
     <SafeAreaProvider>
       <AppProvider>
