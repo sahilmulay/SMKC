@@ -75,6 +75,7 @@ export default function MapComponent({
   const markersByEmployeeRef = useRef<Map<string, L.Marker>>(new Map());
   const trailMarkersRef = useRef<L.CircleMarker[]>([]);
   const lastHandledFocusNonceRef = useRef<number>(0);
+  const hasFittedSingleWardRef = useRef<boolean>(false);
   const [showWardIndex, setShowWardIndex] = useState<boolean>(true);
 
   const wardLegendItems = useMemo(() => {
@@ -162,6 +163,18 @@ export default function MapComponent({
         },
       });
       layerGroup.addLayer(geoJsonLayer);
+      if (
+        geoJsonData.features.length === 1 &&
+        !hasFittedSingleWardRef.current &&
+        mapInstanceRef.current &&
+        !selectedEmpId
+      ) {
+        const bounds = geoJsonLayer.getBounds();
+        if (bounds.isValid()) {
+          mapInstanceRef.current.fitBounds(bounds, { padding: [30, 30] });
+          hasFittedSingleWardRef.current = true;
+        }
+      }
     } else if (wards && wards.length > 0) {
       wards.forEach((w) => {
         if (w.boundaryPoints && w.boundaryPoints.length >= 3) {

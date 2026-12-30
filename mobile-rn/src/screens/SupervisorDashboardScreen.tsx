@@ -158,7 +158,13 @@ export function SupervisorDashboardScreen() {
     .filter((item) => {
       const lat = Number(item.latitude);
       const lng = Number(item.longitude);
-      return Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
+        return false;
+      }
+      if (wardNumber !== '-' && String(item.ward_number ?? '') !== String(wardNumber)) {
+        return false;
+      }
+      return true;
     })
     .map((item) => ({
       employee_id: String(item.employee_id || ''),

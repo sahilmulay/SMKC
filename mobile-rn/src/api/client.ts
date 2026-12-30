@@ -148,7 +148,8 @@ async function request<T>(
   }
 
   if (res.status === 401 && retryOn401 && !path.includes('/auth/login') && !path.includes('/auth/refresh')) {
-    const peekJson = await res.clone().json().catch(() => null);
+    const peekJson =
+      typeof res.clone === 'function' ? await res.clone().json().catch(() => null) : null;
     const revokedReason =
       peekJson?.error?.code === 'SESSION_REVOKED'
         ? peekJson?.error?.message ||

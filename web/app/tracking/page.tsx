@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { api, getGeofenceBadgeProps } from '@/lib/api';
+import { useAuth } from '@/lib/authContext';
 import { useLanguage } from '@/lib/i18n';
 import { useTheme } from '@/lib/themeContext';
 import { VoiceGuidanceCard } from '@/components/VoiceGuidanceCard';
@@ -27,7 +28,11 @@ const MapComponent = dynamic(() => import('@/components/MapComponent'), {
 });
 
 export default function TrackingPage() {
+  const { hasRole } = useAuth();
   const { t } = useLanguage();
+  const isRestrictedSupervisor =
+    hasRole('SUPERVISOR') &&
+    !hasRole('SUPER_ADMIN', 'ADMIN', 'DEPARTMENT_OFFICER');
   const { autoRefreshSec } = useTheme();
   const [wards, setWards] = useState<any[]>([]);
   const [departments, setDepartments] = useState<any[]>([]);
@@ -65,7 +70,17 @@ export default function TrackingPage() {
       ]);
 
       if (geojsonRes) {
-        setGeoJsonData(geojsonRes.geojson);
+        let filteredGeo = geojsonRes.geojson;
+        if (isRestrictedSupervisor && Array.isArray(wardsList) && wardsList.length > 0 && filteredGeo?.features) {
+          const allowedWards = new Set(wardsList.map((w: any) => String(w.ward_number)));
+          filteredGeo = {
+            ...filteredGeo,
+            features: filteredGeo.features.filter((f: any) =>
+              allowedWards.has(String(f?.properties?.ward_no))
+            ),
+          };
+        }
+        setGeoJsonData(filteredGeo);
         setBoundaryStatus(geojsonRes.status);
       }
 

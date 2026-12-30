@@ -126,7 +126,17 @@ const LEAFLET_HTML = `<!DOCTYPE html>
     window.renderMapState = function(payload) {
       try {
         if (payload.geoJson && !wardLayer) {
-          wardLayer = L.geoJSON(payload.geoJson, {
+          var filteredGeo = payload.geoJson;
+          if (payload.assignedWard && payload.geoJson.features) {
+            filteredGeo = {
+              type: 'FeatureCollection',
+              features: payload.geoJson.features.filter(function(f) {
+                var wNo = f && f.properties && f.properties.ward_no;
+                return String(wNo) === String(payload.assignedWard);
+              })
+            };
+          }
+          wardLayer = L.geoJSON(filteredGeo, {
             style: function(feature) {
               var wNo = feature && feature.properties && feature.properties.ward_no;
               var color = wardColor(wNo);
@@ -140,7 +150,7 @@ const LEAFLET_HTML = `<!DOCTYPE html>
               };
             }
           }).addTo(map);
-          if (!hasFitted && (!payload.staff || payload.staff.length === 0)) {
+          if (!hasFitted) {
             var b = wardLayer.getBounds();
             if (b.isValid()) { map.fitBounds(b, { padding: [20, 20] }); hasFitted = true; }
           }
