@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
+  Modal,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -28,7 +29,10 @@ import {
 import { evaluateGuidance } from '../guidance/guidanceEngine';
 import { AppLang, LANGUAGE_LABELS, t, translateBoundaryStatus } from '../i18n/translations';
 import { Colors, Radius } from '../theme/tokens';
+import { apiClient, TaskWorkLog } from '../api/client';
+import { AuthTaskPhoto } from '../components/AuthTaskPhoto';
 import { CameraCaptureScreen } from './CameraCaptureScreen';
+import { TaskCameraScreen } from './TaskCameraScreen';
 
 type TabKey = 'dashboard' | 'profile';
 
@@ -53,20 +57,61 @@ export function EmployeeDashboardScreen() {
 
   const [activeTab, setActiveTab] = useState<TabKey>('dashboard');
   const [cameraMode, setCameraMode] = useState<'none' | 'checkin' | 'checkout'>('none');
+  const [taskCamera, setTaskCamera] = useState<{
+    mode: 'before' | 'after';
+    taskId?: string;
+    taskTitle?: string;
+  } | null>(null);
+  const [myTasks, setMyTasks] = useState<TaskWorkLog[]>([]);
+  const [loadingTasks, setLoadingTasks] = useState(false);
+  const [lightboxPhoto, setLightboxPhoto] = useState<{
+    fileName: string;
+    title: string;
+    subtitle: string;
+  } | null>(null);
   const [locGranted, setLocGranted] = useState(true);
   const [camPermission, requestCamPermission] = useCameraPermissions();
+
+  const loadMyTasks = React.useCallback(async () => {
+    setLoadingTasks(true);
+    try {
+      const list = await apiClient.getMyTasks();
+      setMyTasks(Array.isArray(list) ? list : []);
+    } catch {
+      // handled gracefully
+    } finally {
+      setLoadingTasks(false);
+    }
+  }, []);
 
   useEffect(() => {
     Location.getForegroundPermissionsAsync()
       .then((res) => setLocGranted(res.status === 'granted'))
       .catch(() => undefined);
-  }, []);
+    void loadMyTasks();
+  }, [loadMyTasks]);
 
   if (cameraMode !== 'none') {
     return (
       <CameraCaptureScreen
         isCheckIn={cameraMode === 'checkin'}
         onClose={() => setCameraMode('none')}
+      />
+    );
+  }
+
+  if (taskCamera) {
+    return (
+      <TaskCameraScreen
+        mode={taskCamera.mode}
+        taskId={taskCamera.taskId}
+        existingTaskTitle={taskCamera.taskTitle}
+        onClose={(didSubmit) => {
+          setTaskCamera(null);
+          if (didSubmit) {
+            void loadMyTasks();
+          }
+        }}
       />
     );
   }
@@ -118,7 +163,14 @@ export function EmployeeDashboardScreen() {
             ? `${t(language, 'assignedWard')}: ${wardNumber}${wardName ? ` • ${wardName}` : ''}`
             : undefined
         }
-        onRefresh={activeTab === 'dashboard' ? refreshAttendance : undefined}
+        onRefresh={
+          activeTab === 'dashboard'
+            ? () => {
+                void refreshAttendance();
+                void loadMyTasks();
+              }
+            : undefined
+        }
       />
 
       {activeTab === 'dashboard' ? (
@@ -126,8 +178,11 @@ export function EmployeeDashboardScreen() {
           contentContainerStyle={styles.scroll}
           refreshControl={
             <RefreshControl
-              refreshing={isLoadingAttendance}
-              onRefresh={refreshAttendance}
+              refreshing={isLoadingAttendance || loadingTasks}
+              onRefresh={() => {
+                void refreshAttendance();
+                void loadMyTasks();
+              }}
               tintColor={Colors.primary}
             />
           }
@@ -252,6 +307,115 @@ export function EmployeeDashboardScreen() {
 
           <View style={{ marginTop: 14 }}>
             <NextStepGuidanceCard decision={decision} />
+          </View>
+
+          {/* Before & After Work Photos Section */}
+          <View style={{ marginTop: 18 }}>
+            <SectionHeader title="Before & After Work Photos" />
+            <SurfaceCard style={styles.workCard}>
+              <View style={styles.workHeaderRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.workSubtitle}>
+                    Upload Before Work photo when starting a task, and After Work photo when done. Visible to your Ward Supervisor.
+                  </Text>
+                </View>
+              </View>
+
+              {isTracking ? (
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => setTaskCamera({ mode: 'before' })}
+                  style={styles.workPrimaryBtn}
+                >
+                  <Text style={styles.workPrimaryBtnText}>+ Upload Before Work Photo</Text>
+                </TouchableOpacity>
+              ) : (
+                <View style={styles.workLockedBox}>
+                  <Text style={styles.workLockedText}>
+                    {isCheckedOut
+                      ? 'Shift completed. Work photo uploads are closed for today.'
+                      : 'Check in for today’s shift to upload Before & After work photos.'}
+                  </Text>
+                </View>
+              )}
+
+              {myTasks.length === 0 ? (
+                <Text style={styles.workEmptyText}>
+                  No work photos uploaded yet.
+                </Text>
+              ) : (
+                <View style={styles.taskList}>
+                  {myTasks.slice(0, 10).map((task) => {
+                    const isCompleted = task.status === 'COMPLETED' && !!task.after_photo_path;
+                    return (
+                      <View key={task.id} style={styles.taskItem}>
+                        <View style={styles.taskItemHeader}>
+                          <Text style={styles.taskItemTitle} numberOfLines={1}>
+                            {task.task_title}
+                          </Text>
+                          <StatusBadge
+                            label={isCompleted ? 'Completed' : 'Pending After'}
+                            tone={isCompleted ? 'success' : 'warning'}
+                          />
+                        </View>
+
+                        <View style={styles.taskPhotoGrid}>
+                          <TouchableOpacity
+                            activeOpacity={0.85}
+                            style={styles.taskPhotoBox}
+                            onPress={() =>
+                              setLightboxPhoto({
+                                fileName: task.before_photo_path,
+                                title: `Before: ${task.task_title}`,
+                                subtitle: `Captured ${formatTime(task.before_captured_at)}`,
+                              })
+                            }
+                          >
+                            <AuthTaskPhoto fileName={task.before_photo_path} style={styles.taskThumb} />
+                            <Text style={styles.taskPhotoTag}>BEFORE • {formatTime(task.before_captured_at)}</Text>
+                          </TouchableOpacity>
+
+                          {task.after_photo_path ? (
+                            <TouchableOpacity
+                              activeOpacity={0.85}
+                              style={styles.taskPhotoBox}
+                              onPress={() =>
+                                setLightboxPhoto({
+                                  fileName: task.after_photo_path!,
+                                  title: `After: ${task.task_title}`,
+                                  subtitle: `Captured ${formatTime(task.after_captured_at)}`,
+                                })
+                              }
+                            >
+                              <AuthTaskPhoto fileName={task.after_photo_path} style={styles.taskThumb} />
+                              <Text style={styles.taskPhotoTag}>AFTER • {formatTime(task.after_captured_at)}</Text>
+                            </TouchableOpacity>
+                          ) : (
+                            <View style={[styles.taskPhotoBox, styles.taskPhotoPending]}>
+                              <Text style={styles.taskPendingLabel}>After Photo Pending</Text>
+                              {isTracking ? (
+                                <TouchableOpacity
+                                  style={styles.afterBtn}
+                                  onPress={() =>
+                                    setTaskCamera({
+                                      mode: 'after',
+                                      taskId: task.id,
+                                      taskTitle: task.task_title,
+                                    })
+                                  }
+                                >
+                                  <Text style={styles.afterBtnText}>+ After Photo</Text>
+                                </TouchableOpacity>
+                              ) : null}
+                            </View>
+                          )}
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+            </SurfaceCard>
           </View>
 
           {pendingSyncCount > 0 && (
@@ -409,6 +573,32 @@ export function EmployeeDashboardScreen() {
           { key: 'profile', label: t(language, 'navProfile'), icon: 'profile' },
         ]}
       />
+
+      <Modal
+        visible={!!lightboxPhoto}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLightboxPhoto(null)}
+      >
+        <View style={styles.lightboxBackdrop}>
+          <View style={styles.lightboxCard}>
+            <View style={styles.lightboxHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.lightboxTitle} numberOfLines={1}>
+                  {lightboxPhoto?.title}
+                </Text>
+                <Text style={styles.lightboxSub}>{lightboxPhoto?.subtitle}</Text>
+              </View>
+              <TouchableOpacity onPress={() => setLightboxPhoto(null)} style={styles.lightboxClose}>
+                <Text style={styles.lightboxCloseText}>Close</Text>
+              </TouchableOpacity>
+            </View>
+            {lightboxPhoto ? (
+              <AuthTaskPhoto fileName={lightboxPhoto.fileName} style={styles.lightboxImg} />
+            ) : null}
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -528,4 +718,104 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 16,
   },
+  workCard: { padding: 14 },
+  workHeaderRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
+  workSubtitle: { fontSize: 12, color: Colors.textSecondary, lineHeight: 17 },
+  workPrimaryBtn: {
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.md,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  workPrimaryBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  workLockedBox: {
+    backgroundColor: Colors.surfaceSubtle,
+    borderRadius: Radius.sm,
+    padding: 10,
+  },
+  workLockedText: { fontSize: 12, color: Colors.textSecondary, fontWeight: '500' },
+  workEmptyText: {
+    fontSize: 12,
+    color: Colors.textMuted,
+    textAlign: 'center',
+    marginTop: 12,
+  },
+  taskList: { marginTop: 12, gap: 10 },
+  taskItem: {
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.sm,
+    padding: 10,
+    backgroundColor: Colors.surfaceSubtle,
+  },
+  taskItemHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 8,
+  },
+  taskItemTitle: { flex: 1, fontSize: 13, fontWeight: '700', color: Colors.textPrimary },
+  taskPhotoGrid: { flexDirection: 'row', gap: 8 },
+  taskPhotoBox: {
+    flex: 1,
+    borderRadius: Radius.sm,
+    overflow: 'hidden',
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  taskThumb: { width: '100%', height: 100 },
+  taskPhotoTag: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    padding: 5,
+    textAlign: 'center',
+  },
+  taskPhotoPending: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 8,
+    minHeight: 122,
+    gap: 8,
+  },
+  taskPendingLabel: { fontSize: 11, color: Colors.textMuted, fontWeight: '600', textAlign: 'center' },
+  afterBtn: {
+    backgroundColor: Colors.success,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: Radius.sm,
+  },
+  afterBtnText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
+  lightboxBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.8)',
+    justifyContent: 'center',
+    padding: 16,
+  },
+  lightboxCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.md,
+    overflow: 'hidden',
+  },
+  lightboxHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+    gap: 8,
+  },
+  lightboxTitle: { fontSize: 14, fontWeight: '700', color: Colors.textPrimary },
+  lightboxSub: { fontSize: 11, color: Colors.textSecondary, marginTop: 2 },
+  lightboxClose: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.surfaceSubtle,
+  },
+  lightboxCloseText: { fontSize: 12, fontWeight: '700', color: Colors.textPrimary },
+  lightboxImg: { width: '100%', height: 380, backgroundColor: '#0F172A' },
 });

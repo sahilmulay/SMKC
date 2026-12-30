@@ -16,6 +16,7 @@ import {
   AlertCircle,
   X,
   Camera,
+  LogOut,
 } from 'lucide-react';
 
 export default function EmployeesPage() {
@@ -80,6 +81,7 @@ export default function EmployeesPage() {
   const [submitting, setSubmitting] = useState(false);
   const [unlockNotice, setUnlockNotice] = useState<string | null>(null);
   const [unlockingId, setUnlockingId] = useState<string | null>(null);
+  const [forcingLogoutAll, setForcingLogoutAll] = useState(false);
 
   const handleForceLogout = async (emp: any) => {
     setUnlockNotice(null);
@@ -91,6 +93,30 @@ export default function EmployeesPage() {
       setUnlockNotice(err.message || 'Unable to unlock device session.');
     } finally {
       setUnlockingId(null);
+    }
+  };
+
+  const handleForceLogoutAll = async () => {
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(
+        'Testing Action: Log out all Supervisors and Field Employees across all devices? Your Super Admin session will remain active.'
+      )
+    ) {
+      return;
+    }
+    setUnlockNotice(null);
+    setForcingLogoutAll(true);
+    try {
+      const result = await api.employees.forceLogoutAll();
+      const count = result?.revokedCount ?? 0;
+      setUnlockNotice(
+        `Testing: Logged out all supervisors and field employees (${count} active session${count === 1 ? '' : 's'} cleared).`
+      );
+    } catch (err: any) {
+      setUnlockNotice(err.message || 'Unable to log out all staff sessions.');
+    } finally {
+      setForcingLogoutAll(false);
     }
   };
 
@@ -202,6 +228,19 @@ export default function EmployeesPage() {
           </h1>
           <p className="text-xs text-slate-600">{t('employeesSubtitle')}</p>
         </div>
+
+        {hasRole('SUPER_ADMIN') && (
+          <button
+            type="button"
+            disabled={forcingLogoutAll}
+            onClick={handleForceLogoutAll}
+            title="Testing only: revokes active sessions for all supervisors and field employees"
+            className="flex items-center gap-2 px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white rounded-lg text-xs font-bold shadow-sm transition cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>{forcingLogoutAll ? 'Logging Out Staff...' : 'Logout All Staff (Testing)'}</span>
+          </button>
+        )}
 
         {hasRole('DEPARTMENT_OFFICER') && !isSuperAdmin && (
           <button
@@ -356,7 +395,20 @@ export default function EmployeesPage() {
                     >
                       History
                     </button>
-                    {hasRole('DEPARTMENT_OFFICER') && !isSuperAdmin && (
+                    {hasRole('SUPER_ADMIN') && (
+          <button
+            type="button"
+            disabled={forcingLogoutAll}
+            onClick={handleForceLogoutAll}
+            title="Testing only: revokes active sessions for all supervisors and field employees"
+            className="flex items-center gap-2 px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white rounded-lg text-xs font-bold shadow-sm transition cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>{forcingLogoutAll ? 'Logging Out Staff...' : 'Logout All Staff (Testing)'}</span>
+          </button>
+        )}
+
+        {hasRole('DEPARTMENT_OFFICER') && !isSuperAdmin && (
                       <button
                         onClick={() => {
                           setSelectedEmployee(emp);

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Linking,
+  Modal,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -11,8 +12,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
-import { apiClient } from '../api/client';
+import { apiClient, TaskWorkLog } from '../api/client';
 import { AppHeader } from '../components/AppHeader';
+import { AuthTaskPhoto } from '../components/AuthTaskPhoto';
 import { LiveGisMap, LiveStaffMarker, TrailPoint } from '../components/LiveGisMap';
 import {
   BottomTabBar,
@@ -28,9 +30,10 @@ import { AppLang, LANGUAGE_LABELS, t } from '../i18n/translations';
 import { Colors, Radius } from '../theme/tokens';
 import { CameraCaptureScreen } from './CameraCaptureScreen';
 
-type SupTab = 'dashboard' | 'map' | 'team' | 'profile';
+type SupTab = 'dashboard' | 'map' | 'tasks' | 'team' | 'profile';
 type TeamFilter = 'onDuty' | 'all';
 type MapRoleFilter = 'all' | 'supervisor' | 'employee';
+type TaskStatusFilter = 'ALL' | 'IN_PROGRESS' | 'COMPLETED';
 
 export function SupervisorDashboardScreen() {
   const {
@@ -53,6 +56,26 @@ export function SupervisorDashboardScreen() {
   const [selectedEmpId, setSelectedEmpId] = useState<string | null>(null);
   const [selectedTrail, setSelectedTrail] = useState<TrailPoint[]>([]);
   const [loadingWard, setLoadingWard] = useState(false);
+  const [wardTasks, setWardTasks] = useState<TaskWorkLog[]>([]);
+  const [loadingTasks, setLoadingTasks] = useState(false);
+  const [taskFilter, setTaskFilter] = useState<TaskStatusFilter>('ALL');
+  const [lightboxPhoto, setLightboxPhoto] = useState<{
+    fileName: string;
+    title: string;
+    subtitle: string;
+  } | null>(null);
+
+  const loadWardTasks = useCallback(async () => {
+    setLoadingTasks(true);
+    try {
+      const tasks = await apiClient.getWardTasks();
+      setWardTasks(Array.isArray(tasks) ? tasks : []);
+    } catch {
+      // handled gracefully
+    } finally {
+      setLoadingTasks(false);
+    }
+  }, []);
 
   const loadWardData = useCallback(async () => {
     setLoadingWard(true);
@@ -83,6 +106,10 @@ export function SupervisorDashboardScreen() {
       setSelectedTrail([]);
     }
   }, []);
+
+  useEffect(() => {
+    void loadWardTasks();
+  }, [loadWardTasks]);
 
   useEffect(() => {
     if (attendance.status === 'PRESENT_TRACKING') {
@@ -169,16 +196,38 @@ export function SupervisorDashboardScreen() {
       ? t(language, 'navDashboard')
       : activeTab === 'map'
       ? t(language, 'navLiveMap')
+      : activeTab === 'tasks'
+      ? 'Work Photos'
       : activeTab === 'team'
       ? t(language, 'navTeam')
       : t(language, 'navProfile');
+
+  const filteredWardTasks = wardTasks.filter((task) =>
+    taskFilter === 'ALL' ? true : task.status === taskFilter
+  );
+
+  const formatShortTime = (iso?: string | null) => {
+    if (!iso) return '--:--';
+    try {
+      return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
+    } catch {
+      return iso;
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <AppHeader
         title={headerTitle}
         subtitle={activeTab !== 'profile' ? t(language, 'supConsoleTitle') : undefined}
-        onRefresh={activeTab !== 'profile' ? handleRefresh : undefined}
+        onRefresh={
+          activeTab !== 'profile'
+            ? () => {
+                void handleRefresh();
+                void loadWardTasks();
+              }
+            : undefined
+        }
       />
 
       {activeTab === 'dashboard' && (
@@ -243,7 +292,25 @@ export function SupervisorDashboardScreen() {
             <SurfaceCard style={styles.lockedCard}>
               <Text style={styles.lockedText}>{t(language, 'supCheckInUnlockDesc')}</Text>
             </SurfaceCard>
-          ) : (
+          ) : null}
+
+          <View style={{ marginTop: 14 }}>
+            <SectionHeader title="Ward Work Photos" />
+            <SurfaceCard style={styles.taskSummaryCard} onPress={() => setActiveTab('tasks')}>
+              <View style={styles.taskSummaryRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.taskSummaryTitle}>Before & After Work Verification</Text>
+                  <Text style={styles.taskSummarySub}>
+                    {wardTasks.length} total • {wardTasks.filter((tItem) => tItem.status === 'COMPLETED').length} completed •{' '}
+                    {wardTasks.filter((tItem) => tItem.status === 'IN_PROGRESS').length} pending after
+                  </Text>
+                </View>
+                <Text style={styles.taskSummaryAction}>Verify ›</Text>
+              </View>
+            </SurfaceCard>
+          </View>
+
+          {isTracking ? (
             <View style={{ marginTop: 14 }}>
               <SectionHeader title={t(language, 'navTeam')} />
               <View style={styles.kpiRow}>
@@ -269,7 +336,7 @@ export function SupervisorDashboardScreen() {
                 </SurfaceCard>
               </View>
             </View>
-          )}
+          ) : null}
 
           <View style={{ marginTop: 14 }}>
             <NoticeStrip text={t(language, 'draftNoticeShort')} tone="warning" />
@@ -374,6 +441,125 @@ export function SupervisorDashboardScreen() {
               </View>
             </>
           )}
+        </View>
+      )}
+
+      {activeTab === 'tasks' && (
+        <View style={{ flex: 1 }}>
+          <View style={styles.segmentHeader}>
+            <SegmentedControl<TaskStatusFilter>
+              value={taskFilter}
+              onChange={setTaskFilter}
+              options={[
+                { value: 'ALL', label: `All (${wardTasks.length})` },
+                {
+                  value: 'IN_PROGRESS',
+                  label: `Pending (${wardTasks.filter((x) => x.status === 'IN_PROGRESS').length})`,
+                },
+                {
+                  value: 'COMPLETED',
+                  label: `Completed (${wardTasks.filter((x) => x.status === 'COMPLETED').length})`,
+                },
+              ]}
+            />
+          </View>
+          <ScrollView
+            contentContainerStyle={styles.scroll}
+            refreshControl={
+              <RefreshControl
+                refreshing={loadingTasks}
+                onRefresh={loadWardTasks}
+                tintColor={Colors.primary}
+              />
+            }
+          >
+            {filteredWardTasks.length === 0 ? (
+              <SurfaceCard style={{ padding: 20, alignItems: 'center' }}>
+                <Text style={styles.lockedText}>
+                  No Before & After work photos found for your ward.
+                </Text>
+              </SurfaceCard>
+            ) : (
+              filteredWardTasks.map((task) => {
+                const isDone = task.status === 'COMPLETED' && !!task.after_photo_path;
+                return (
+                  <SurfaceCard key={task.id} style={styles.wardTaskCard}>
+                    <View style={styles.wardTaskTop}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.wardTaskTitle}>{task.task_title}</Text>
+                        <Text style={styles.wardTaskMeta}>
+                          {task.employee_name || 'Field Staff'}
+                          {task.employee_code ? ` (${task.employee_code})` : ''}
+                          {task.ward_number ? ` • Ward ${task.ward_number}` : ''}
+                        </Text>
+                      </View>
+                      <StatusBadge
+                        label={isDone ? 'Completed' : 'In Progress'}
+                        tone={isDone ? 'success' : 'warning'}
+                      />
+                    </View>
+
+                    {task.task_notes ? (
+                      <Text style={styles.wardTaskNote}>Before Note: {task.task_notes}</Text>
+                    ) : null}
+                    {task.after_notes ? (
+                      <Text style={styles.wardTaskNote}>After Note: {task.after_notes}</Text>
+                    ) : null}
+
+                    <View style={styles.wardPhotoRow}>
+                      <TouchableOpacity
+                        activeOpacity={0.85}
+                        style={styles.wardPhotoCol}
+                        onPress={() =>
+                          setLightboxPhoto({
+                            fileName: task.before_photo_path,
+                            title: `Before: ${task.task_title}`,
+                            subtitle: `${task.employee_name || 'Staff'} • ${formatShortTime(
+                              task.before_captured_at
+                            )} • ${Number(task.before_lat).toFixed(4)}, ${Number(
+                              task.before_lng
+                            ).toFixed(4)}`,
+                          })
+                        }
+                      >
+                        <AuthTaskPhoto fileName={task.before_photo_path} style={styles.wardPhotoImg} />
+                        <Text style={styles.wardPhotoCap}>
+                          BEFORE • {formatShortTime(task.before_captured_at)}
+                        </Text>
+                      </TouchableOpacity>
+
+                      {task.after_photo_path ? (
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          style={styles.wardPhotoCol}
+                          onPress={() =>
+                            setLightboxPhoto({
+                              fileName: task.after_photo_path!,
+                              title: `After: ${task.task_title}`,
+                              subtitle: `${task.employee_name || 'Staff'} • ${formatShortTime(
+                                task.after_captured_at
+                              )} • ${Number(task.after_lat ?? 0).toFixed(4)}, ${Number(
+                                task.after_lng ?? 0
+                              ).toFixed(4)}`,
+                            })
+                          }
+                        >
+                          <AuthTaskPhoto fileName={task.after_photo_path} style={styles.wardPhotoImg} />
+                          <Text style={styles.wardPhotoCap}>
+                            AFTER • {formatShortTime(task.after_captured_at)}
+                          </Text>
+                        </TouchableOpacity>
+                      ) : (
+                        <View style={[styles.wardPhotoCol, styles.wardPhotoPending]}>
+                          <Text style={styles.wardPhotoPendingText}>Pending After Photo</Text>
+                        </View>
+                      )}
+                    </View>
+                  </SurfaceCard>
+                );
+              })
+            )}
+          </ScrollView>
         </View>
       )}
 
@@ -535,10 +721,37 @@ export function SupervisorDashboardScreen() {
         items={[
           { key: 'dashboard', label: t(language, 'navDashboard'), icon: 'dashboard' },
           { key: 'map', label: t(language, 'navLiveMap'), icon: 'map' },
+          { key: 'tasks', label: 'Photos', icon: 'photos' },
           { key: 'team', label: t(language, 'navTeam'), icon: 'team' },
           { key: 'profile', label: t(language, 'navProfile'), icon: 'profile' },
         ]}
       />
+
+      <Modal
+        visible={!!lightboxPhoto}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLightboxPhoto(null)}
+      >
+        <View style={styles.lightboxBackdrop}>
+          <View style={styles.lightboxCard}>
+            <View style={styles.lightboxHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.lightboxTitle} numberOfLines={1}>
+                  {lightboxPhoto?.title}
+                </Text>
+                <Text style={styles.lightboxSub}>{lightboxPhoto?.subtitle}</Text>
+              </View>
+              <TouchableOpacity onPress={() => setLightboxPhoto(null)} style={styles.lightboxClose}>
+                <Text style={styles.lightboxCloseText}>Close</Text>
+              </TouchableOpacity>
+            </View>
+            {lightboxPhoto ? (
+              <AuthTaskPhoto fileName={lightboxPhoto.fileName} style={styles.lightboxImg} />
+            ) : null}
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -664,4 +877,78 @@ const styles = StyleSheet.create({
     color: '#1D4ED8',
     textDecorationLine: 'underline',
   },
+  taskSummaryCard: { padding: 14 },
+  taskSummaryRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  taskSummaryTitle: { fontSize: 14, fontWeight: '700', color: Colors.textPrimary },
+  taskSummarySub: { fontSize: 12, color: Colors.textSecondary, marginTop: 2 },
+  taskSummaryAction: { fontSize: 13, fontWeight: '700', color: Colors.primary },
+  wardTaskCard: { padding: 14, marginBottom: 12 },
+  wardTaskTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 8,
+  },
+  wardTaskTitle: { fontSize: 15, fontWeight: '700', color: Colors.textPrimary },
+  wardTaskMeta: { fontSize: 12, color: Colors.textSecondary, marginTop: 2 },
+  wardTaskNote: { fontSize: 12, color: Colors.textSecondary, marginBottom: 4 },
+  wardPhotoRow: { flexDirection: 'row', gap: 10, marginTop: 8 },
+  wardPhotoCol: {
+    flex: 1,
+    borderRadius: Radius.sm,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surfaceSubtle,
+  },
+  wardPhotoImg: { width: '100%', height: 120 },
+  wardPhotoCap: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    padding: 6,
+    textAlign: 'center',
+  },
+  wardPhotoPending: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 144,
+    padding: 10,
+  },
+  wardPhotoPendingText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: Colors.textMuted,
+    textAlign: 'center',
+  },
+  lightboxBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.8)',
+    justifyContent: 'center',
+    padding: 16,
+  },
+  lightboxCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.md,
+    overflow: 'hidden',
+  },
+  lightboxHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+    gap: 8,
+  },
+  lightboxTitle: { fontSize: 14, fontWeight: '700', color: Colors.textPrimary },
+  lightboxSub: { fontSize: 11, color: Colors.textSecondary, marginTop: 2 },
+  lightboxClose: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.surfaceSubtle,
+  },
+  lightboxCloseText: { fontSize: 12, fontWeight: '700', color: Colors.textPrimary },
+  lightboxImg: { width: '100%', height: 380, backgroundColor: '#0F172A' },
 });

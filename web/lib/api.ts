@@ -265,6 +265,12 @@ class ApiClient {
       });
       return res.data;
     },
+    forceLogoutAll: async () => {
+      const res = await this.request('/employees/force-logout-all', {
+        method: 'POST',
+      });
+      return res.data as { revokedCount: number };
+    },
   };
 
   // --- Wards & Immutable Boundary Dataset APIs ---

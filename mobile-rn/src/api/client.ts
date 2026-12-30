@@ -33,6 +33,32 @@ export interface TodayAttendanceResponse {
   attendance: AttendanceRecord | null;
 }
 
+export interface TaskWorkLog {
+  id: string;
+  employee_id: string;
+  ward_id: string | null;
+  task_title: string;
+  task_notes: string | null;
+  status: 'IN_PROGRESS' | 'COMPLETED';
+  before_photo_path: string;
+  before_lat: number;
+  before_lng: number;
+  before_accuracy: number | null;
+  before_captured_at: string;
+  after_photo_path: string | null;
+  after_lat: number | null;
+  after_lng: number | null;
+  after_accuracy: number | null;
+  after_captured_at: string | null;
+  after_notes: string | null;
+  employee_code?: string;
+  employee_name?: string;
+  designation?: string;
+  department_name?: string;
+  ward_number?: number | null;
+  ward_name?: string | null;
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -282,5 +308,75 @@ export const apiClient = {
       method: 'POST',
       body: JSON.stringify({ locations }),
     });
+  },
+
+  async getMyTasks(): Promise<TaskWorkLog[]> {
+    return request<TaskWorkLog[]>('/tasks/my');
+  },
+
+  async getWardTasks(filters?: { status?: string }): Promise<TaskWorkLog[]> {
+    const query = filters?.status ? `?status=${encodeURIComponent(filters.status)}` : '';
+    return request<TaskWorkLog[]>(`/tasks${query}`);
+  },
+
+  getTaskPhotoUrl(fileName: string): string {
+    return `${AppConfig.baseUrl}/tasks/photos/${encodeURIComponent(fileName)}`;
+  },
+
+  async submitBeforeTaskPhoto(params: {
+    photoUri: string;
+    latitude: number;
+    longitude: number;
+    accuracy: number;
+    taskTitle: string;
+    taskNotes?: string;
+    deviceTimestamp?: string;
+  }): Promise<TaskWorkLog> {
+    const normalizedUri = params.photoUri.startsWith('file://')
+      ? params.photoUri
+      : `file://${params.photoUri}`;
+
+    const form = new FormData();
+    form.append('latitude', String(params.latitude));
+    form.append('longitude', String(params.longitude));
+    form.append('accuracy', String(params.accuracy));
+    form.append('taskTitle', params.taskTitle);
+    if (params.taskNotes) form.append('taskNotes', params.taskNotes);
+    form.append('deviceTimestamp', params.deviceTimestamp || new Date().toISOString());
+    form.append('photo', {
+      uri: normalizedUri,
+      name: 'before-work.jpg',
+      type: 'image/jpeg',
+    } as unknown as Blob);
+
+    return uploadMultipart<TaskWorkLog>('/tasks/before', form);
+  },
+
+  async submitAfterTaskPhoto(params: {
+    taskId: string;
+    photoUri: string;
+    latitude: number;
+    longitude: number;
+    accuracy: number;
+    afterNotes?: string;
+    deviceTimestamp?: string;
+  }): Promise<TaskWorkLog> {
+    const normalizedUri = params.photoUri.startsWith('file://')
+      ? params.photoUri
+      : `file://${params.photoUri}`;
+
+    const form = new FormData();
+    form.append('latitude', String(params.latitude));
+    form.append('longitude', String(params.longitude));
+    form.append('accuracy', String(params.accuracy));
+    if (params.afterNotes) form.append('afterNotes', params.afterNotes);
+    form.append('deviceTimestamp', params.deviceTimestamp || new Date().toISOString());
+    form.append('photo', {
+      uri: normalizedUri,
+      name: 'after-work.jpg',
+      type: 'image/jpeg',
+    } as unknown as Blob);
+
+    return uploadMultipart<TaskWorkLog>(`/tasks/${encodeURIComponent(params.taskId)}/after`, form);
   },
 };

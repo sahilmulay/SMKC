@@ -200,6 +200,38 @@ router.get(
 );
 
 /**
+ * POST /api/v1/employees/force-logout-all
+ * Testing utility for SUPER_ADMIN: revoke active sessions for all supervisors and field employees
+ */
+router.post(
+  '/force-logout-all',
+  requireRoles('SUPER_ADMIN'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const revokedCount = await sessionRepository.revokeAllNonSuperAdminSessions(req.user!.id);
+      await auditRepository.createAuditLog({
+        userId: req.user!.id,
+        action: 'FORCE_LOGOUT_ALL_STAFF',
+        entityType: 'USER_SESSION',
+        entityId: 'ALL_NON_ADMIN_STAFF',
+        newValues: { revokedCount },
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'],
+      });
+
+      res.status(200).json({
+        success: true,
+        data: { revokedCount },
+        message: `Logged out all supervisors and field employees (${revokedCount} active session${revokedCount === 1 ? '' : 's'} cleared).`,
+        meta: { timestamp: new Date().toISOString() },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
  * POST /api/v1/employees/:id/force-logout
  * Revoke all active login sessions for a staff member (unlocks single-device lock)
  */

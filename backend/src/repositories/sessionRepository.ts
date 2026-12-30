@@ -75,6 +75,27 @@ export class SessionRepository {
       [now, userId]
     );
   }
+
+  /**
+   * Revoke all active sessions for supervisors and field employees (excludes SUPER_ADMIN / ADMIN and caller).
+   */
+  async revokeAllNonSuperAdminSessions(excludeUserId: string): Promise<number> {
+    const now = new Date().toISOString();
+    const result = (await this.connection.execute(
+      `UPDATE user_sessions
+       SET revoked_at = $1
+       WHERE revoked_at IS NULL
+         AND user_id != $2
+         AND NOT EXISTS (
+           SELECT 1 FROM user_roles ur
+           JOIN roles r ON ur.role_id = r.id
+           WHERE ur.user_id = user_sessions.user_id
+             AND r.name IN ('SUPER_ADMIN', 'ADMIN')
+         )`,
+      [now, excludeUserId]
+    )) as { changes?: number; rowCount?: number } | undefined;
+    return result?.changes ?? result?.rowCount ?? 0;
+  }
 }
 
 export const sessionRepository = new SessionRepository();

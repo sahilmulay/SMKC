@@ -219,10 +219,38 @@ export function NavIcon({
   kind,
   active,
 }: {
-  kind: 'dashboard' | 'map' | 'team' | 'profile';
+  kind: 'dashboard' | 'map' | 'photos' | 'team' | 'profile';
   active: boolean;
 }) {
   const color = active ? Colors.primary : Colors.textMuted;
+
+  if (kind === 'photos') {
+    return (
+      <View
+        style={{
+          width: 22,
+          height: 17,
+          borderRadius: 4,
+          borderWidth: 1.8,
+          borderColor: color,
+          alignItems: 'center',
+          justifyContent: 'center',
+          marginTop: 2,
+        }}
+      >
+        <View
+          style={{
+            width: 8,
+            height: 8,
+            borderRadius: 4,
+            borderWidth: 1.6,
+            borderColor: color,
+            backgroundColor: active ? color : 'transparent',
+          }}
+        />
+      </View>
+    );
+  }
 
   if (kind === 'dashboard') {
     return (
@@ -333,7 +361,7 @@ export function NavIcon({
 export interface BottomTabItem<T extends string> {
   key: T;
   label: string;
-  icon: 'dashboard' | 'map' | 'team' | 'profile';
+  icon: 'dashboard' | 'map' | 'photos' | 'team' | 'profile';
 }
 
 export function BottomTabBar<T extends string>({
