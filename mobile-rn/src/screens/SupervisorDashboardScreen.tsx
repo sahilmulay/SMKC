@@ -52,6 +52,7 @@ export function SupervisorDashboardScreen() {
   const [cameraMode, setCameraMode] = useState<'none' | 'checkin' | 'checkout'>('none');
   const [employees, setEmployees] = useState<Record<string, unknown>[]>([]);
   const [liveStaff, setLiveStaff] = useState<Record<string, unknown>[]>([]);
+  const [liveMapStaff, setLiveMapStaff] = useState<Record<string, unknown>[]>([]);
   const [geoJson, setGeoJson] = useState<Record<string, unknown> | null>(null);
   const [selectedEmpId, setSelectedEmpId] = useState<string | null>(null);
   const [selectedTrail, setSelectedTrail] = useState<TrailPoint[]>([]);
@@ -88,6 +89,7 @@ export function SupervisorDashboardScreen() {
       const selfId = user?.employee?.id;
       setEmployees(emps.filter((e) => !selfId || String(e.id) !== selfId));
       setLiveStaff(live.filter((e) => !selfId || String(e.employee_id) !== selfId));
+      setLiveMapStaff(live);
       if (wardsGeo && !geoJson) setGeoJson(wardsGeo);
     } catch {
       // handled gracefully
@@ -152,8 +154,12 @@ export function SupervisorDashboardScreen() {
     String(m.employee_code || '').includes('-SUP-') ||
     /supervisor/i.test(m.designation || '');
 
-  const allMapMarkers: LiveStaffMarker[] = liveStaff
-    .filter((item) => typeof item.latitude === 'number' && typeof item.longitude === 'number')
+  const allMapMarkers: LiveStaffMarker[] = liveMapStaff
+    .filter((item) => {
+      const lat = Number(item.latitude);
+      const lng = Number(item.longitude);
+      return Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
+    })
     .map((item) => ({
       employee_id: String(item.employee_id || ''),
       employee_code: item.employee_code ? String(item.employee_code) : undefined,
@@ -163,7 +169,7 @@ export function SupervisorDashboardScreen() {
       ward_number: item.ward_number as number | string | undefined,
       latitude: Number(item.latitude),
       longitude: Number(item.longitude),
-      accuracy: typeof item.accuracy === 'number' ? item.accuracy : undefined,
+      accuracy: Number.isFinite(Number(item.accuracy)) ? Number(item.accuracy) : undefined,
       last_updated: item.last_updated ? String(item.last_updated) : undefined,
     }));
 
@@ -174,6 +180,16 @@ export function SupervisorDashboardScreen() {
     return true;
   });
   const selectedMarker = allMapMarkers.find((m) => m.employee_id === selectedEmpId) || null;
+
+  useEffect(() => {
+    if (attendance.status !== 'PRESENT_TRACKING' || activeTab !== 'map') return;
+    if (!selectedEmpId && allMapMarkers.length > 0) {
+      const preferred = allMapMarkers.find((m) => !isSupMarker(m)) || allMapMarkers[0];
+      if (preferred?.employee_id) {
+        void selectStaffForMap(preferred.employee_id);
+      }
+    }
+  }, [attendance.status, activeTab, selectedEmpId, allMapMarkers, selectStaffForMap]);
 
   const handleRefresh = () => {
     refreshAttendance();
@@ -410,19 +426,29 @@ export function SupervisorDashboardScreen() {
               )}
 
               {selectedMarker && (
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={() =>
-                    void Linking.openURL(
-                      `https://www.google.com/maps/search/?api=1&query=${selectedMarker.latitude},${selectedMarker.longitude}`
-                    )
-                  }
-                  style={styles.gpsLinkBar}
-                >
-                  <Text style={styles.gpsLinkText}>
-                    GPS: {selectedMarker.latitude.toFixed(6)}, {selectedMarker.longitude.toFixed(6)} ↗
-                  </Text>
-                </TouchableOpacity>
+                <View style={styles.gpsLinkBar}>
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() =>
+                      void Linking.openURL(
+                        `https://www.google.com/maps/search/?api=1&query=${selectedMarker.latitude},${selectedMarker.longitude}`
+                      )
+                    }
+                    style={{ flex: 1 }}
+                  >
+                    <Text style={styles.gpsLinkText} numberOfLines={1}>
+                      GPS: {selectedMarker.latitude.toFixed(5)}, {selectedMarker.longitude.toFixed(5)} ↗
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => void selectStaffForMap(selectedMarker.employee_id)}
+                  >
+                    <Text style={styles.trailCountText}>
+                      Trail: {selectedTrail.length} pt{selectedTrail.length === 1 ? '' : 's'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               )}
 
               <View style={styles.mapWrapper}>
@@ -870,12 +896,21 @@ const styles = StyleSheet.create({
     borderBottomColor: '#BFDBFE',
     paddingHorizontal: 14,
     paddingVertical: 7,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
   },
   gpsLinkText: {
     fontSize: 12,
     fontWeight: '700',
     color: '#1D4ED8',
     textDecorationLine: 'underline',
+  },
+  trailCountText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#B45309',
   },
   taskSummaryCard: { padding: 14 },
   taskSummaryRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
