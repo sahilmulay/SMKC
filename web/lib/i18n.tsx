@@ -15,7 +15,7 @@ type Dict = Record<string, string>;
 const TRANSLATIONS: Record<AppLang, Dict> = {
   en: {
     brandTitle: 'SMKC GeoPresence',
-    brandSubtitle: 'Sangli Miraj Kupwad Municipal Corp.',
+    brandSubtitle: 'Sangli Miraj Kupwad Municipal Corporation',
     navOverview: 'Overview',
     navTracking: 'Live GIS Tracking',
     navEmployees: 'Employees & Wards',

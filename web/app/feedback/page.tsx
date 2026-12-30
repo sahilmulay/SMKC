@@ -132,13 +132,15 @@ export default function CitizenFeedbackPage() {
     <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
       <div className="max-w-lg w-full bg-white rounded-xl border border-slate-300 p-6 sm:p-8 space-y-5">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-lg bg-blue-700 text-white flex items-center justify-center">
-              <MessageSquareWarning className="w-5 h-5" />
-            </div>
+          <div className="flex items-center gap-3">
+            <img
+              src="/images/smkc-logo.jpg"
+              alt="Sangli Miraj Kupwad Municipal Corporation Logo"
+              className="w-11 h-11 object-contain shrink-0"
+            />
             <div>
               <h1 className="text-lg font-bold text-slate-900">Citizen Review &amp; Complaint</h1>
-              <p className="text-xs text-slate-600">Sangli Miraj Kupwad Municipal Corporation</p>
+              <p className="text-xs font-medium text-slate-600">Sangli Miraj Kupwad Municipal Corporation</p>
             </div>
           </div>
           <Link href="/login" className="text-xs font-semibold text-blue-700 hover:underline flex items-center gap-1">

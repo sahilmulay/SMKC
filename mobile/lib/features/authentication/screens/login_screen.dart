@@ -196,7 +196,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final l10n = AppStrings(lang);
 
     return Scaffold(
-      backgroundColor: AppColors.canvas,
+      backgroundColor: AppColors.successBg,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
@@ -214,41 +214,40 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   const SizedBox(height: 28),
 
-                  // Institutional Civic Brand Header
-                  Row(
+                  // Centered Official SMKC Logo & Municipal Header
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Container(
-                        width: 48,
-                        height: 48,
+                        width: 92,
+                        height: 92,
+                        padding: const EdgeInsets.all(5),
                         decoration: BoxDecoration(
-                          color: AppColors.primary,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.location_on_outlined,
                           color: Colors.white,
-                          size: 26,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: AppColors.successBorder),
+                        ),
+                        child: ClipOval(
+                          child: Image.asset(
+                            'assets/images/smkc-logo.jpg',
+                            fit: BoxFit.contain,
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              l10n.get('appTitle'),
-                              style: AppTextStyles.displayTitle,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              l10n.get('municipality'),
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
+                      const SizedBox(height: 10),
+                      Text(
+                        l10n.get('appTitle'),
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.displayTitle,
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        l10n.get('municipality'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textSecondary,
                         ),
                       ),
                     ],
@@ -293,6 +292,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             keyboardType: TextInputType.text,
                             autocorrect: false,
                             textInputAction: TextInputAction.next,
+                            scrollPadding: const EdgeInsets.only(bottom: 140),
                             style: const TextStyle(color: AppColors.textPrimary, fontSize: 15),
                             decoration: InputDecoration(
                               labelText: l10n.get('username'),
@@ -307,6 +307,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             keyboardType: TextInputType.visiblePassword,
                             obscureText: _obscurePassword,
                             onSubmitted: (_) => _handleLogin(l10n),
+                            scrollPadding: const EdgeInsets.only(bottom: 140),
                             style: const TextStyle(color: AppColors.textPrimary, fontSize: 15),
                             decoration: InputDecoration(
                               labelText: l10n.get('password'),
@@ -330,6 +331,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             height: 50,
                             child: ElevatedButton(
                               onPressed: authState.isLoading ? null : () => _handleLogin(l10n),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.success,
+                                foregroundColor: Colors.white,
+                              ),
                               child: authState.isLoading
                                   ? const SizedBox(
                                       height: 20,

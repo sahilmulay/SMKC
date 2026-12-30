@@ -176,56 +176,48 @@ class _NextStepGuidanceCardState extends ConsumerState<NextStepGuidanceCard>
                       ),
                     ],
                     const SizedBox(height: 10),
-                    InkWell(
-                      onTap: () {
-                        if (isPlayingThis) {
-                          notifier.stop();
-                        } else {
-                          notifier.playDecision(widget.decision, isManual: true);
-                        }
-                      },
-                      borderRadius: BorderRadius.circular(AppRadius.sm + 2),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                        decoration: BoxDecoration(
-                          color: isPlayingThis
-                              ? AppColors.dangerBg
-                              : AppColors.primaryTint,
-                          borderRadius: BorderRadius.circular(AppRadius.sm + 2),
-                          border: Border.all(
-                            color: isPlayingThis
-                                ? AppColors.dangerBorder
-                                : AppColors.infoBorder,
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: ElevatedButton.icon(
+                        onPressed: () {
+                          if (isPlayingThis) {
+                            notifier.stop();
+                          } else {
+                            notifier.playDecision(widget.decision, isManual: true);
+                          }
+                        },
+                        icon: Icon(
+                          isPlayingThis ? Icons.stop_rounded : Icons.play_arrow_rounded,
+                          size: 22,
+                        ),
+                        label: Text(
+                          isPlayingThis
+                              ? l10n.get('voiceStopBtn')
+                              : (hasSpokenBefore
+                                  ? l10n.get('voiceReplayBtn')
+                                  : l10n.get('voiceListenBtn')),
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              isPlayingThis
-                                  ? Icons.stop_rounded
-                                  : Icons.play_arrow_rounded,
-                              size: 16,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: isPlayingThis
+                              ? AppColors.danger
+                              : AppColors.primaryTint,
+                          foregroundColor: isPlayingThis
+                              ? Colors.white
+                              : AppColors.primary,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                            side: BorderSide(
                               color: isPlayingThis
                                   ? AppColors.danger
-                                  : AppColors.primary,
+                                  : AppColors.infoBorder,
                             ),
-                            const SizedBox(width: 5),
-                            Text(
-                              isPlayingThis
-                                  ? l10n.get('voiceStopBtn')
-                                  : (hasSpokenBefore
-                                      ? l10n.get('voiceReplayBtn')
-                                      : l10n.get('voiceListenBtn')),
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: isPlayingThis
-                                    ? AppColors.danger
-                                    : AppColors.primary,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ),

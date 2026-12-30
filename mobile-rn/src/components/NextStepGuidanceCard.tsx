@@ -103,12 +103,16 @@ export function NextStepGuidanceCard({ decision, showMuteControl = true }: Props
         )}
 
         <TouchableOpacity
-          activeOpacity={0.75}
+          activeOpacity={0.8}
           onPress={handlePress}
           style={[styles.listenPill, isPlaying && styles.stopPill]}
           accessibilityRole="button"
         >
-          <View style={[styles.playTriangle, isPlaying && styles.stopSquare]} />
+          {isPlaying ? (
+            <View style={styles.stopSquare} />
+          ) : (
+            <View style={styles.playTriangle} />
+          )}
           <Text style={[styles.listenText, isPlaying && styles.stopText]}>
             {isPlaying
               ? t(language, 'voiceStopBtn')
@@ -202,41 +206,43 @@ const styles = StyleSheet.create({
   listenPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
+    justifyContent: 'center',
+    width: '100%',
+    minHeight: 48,
     backgroundColor: Colors.primaryTint,
     borderWidth: 1,
     borderColor: '#C2D4E2',
-    borderRadius: Radius.sm + 2,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    gap: 7,
+    borderRadius: Radius.md,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    gap: 10,
   },
   stopPill: {
-    backgroundColor: Colors.dangerBg,
-    borderColor: Colors.dangerBorder,
+    backgroundColor: Colors.danger,
+    borderColor: Colors.danger,
   },
   playTriangle: {
     width: 0,
     height: 0,
-    borderLeftWidth: 8,
-    borderTopWidth: 5,
-    borderBottomWidth: 5,
+    borderLeftWidth: 11,
+    borderTopWidth: 7,
+    borderBottomWidth: 7,
     borderLeftColor: Colors.primary,
     borderTopColor: 'transparent',
     borderBottomColor: 'transparent',
   },
   stopSquare: {
-    width: 8,
-    height: 8,
-    borderWidth: 0,
-    backgroundColor: Colors.danger,
+    width: 12,
+    height: 12,
+    borderRadius: 2,
+    backgroundColor: '#FFFFFF',
   },
   listenText: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '700',
     color: Colors.primary,
   },
   stopText: {
-    color: Colors.danger,
+    color: '#FFFFFF',
   },
 });

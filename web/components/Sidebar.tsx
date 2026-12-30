@@ -58,15 +58,19 @@ export function Sidebar() {
 
   const sidebarContent = (
     <div className="flex flex-col h-full bg-white text-slate-900 border-r border-slate-200 w-64">
-      {/* Simple Municipal Brand Header */}
-      <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-lg bg-blue-700 flex items-center justify-center font-bold text-white text-sm">
-            GP
-          </div>
+      {/* Official SMKC Municipal Brand Header */}
+      <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <img
+            src="/images/smkc-logo.jpg"
+            alt="SMKC Logo"
+            className="w-10 h-10 object-contain shrink-0"
+          />
           <div className="min-w-0">
-            <h1 className="font-bold text-sm text-slate-900 truncate">{t('brandTitle')}</h1>
-            <p className="text-[11px] text-slate-600 truncate">{t('brandSubtitle')}</p>
+            <h1 className="font-bold text-sm text-slate-900 leading-tight">{t('brandTitle')}</h1>
+            <p className="text-[11px] font-medium text-slate-600 leading-tight mt-0.5">
+              {t('brandSubtitle')}
+            </p>
           </div>
         </div>
         <button
