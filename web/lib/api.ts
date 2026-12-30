@@ -514,6 +514,22 @@ class ApiClient {
       return res.data;
     },
   };
+
+  // --- Controlled Public Service Availability ---
+  public = {
+    getServiceAvailability: async (departmentId?: string) => {
+      const query = new URLSearchParams(cleanParams({ departmentId })).toString();
+      const res = await fetch(
+        `${API_BASE_URL}/public/service-availability${query ? `?${query}` : ''}`,
+        { cache: 'no-store' }
+      );
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error?.message || 'Unable to load public service availability');
+      }
+      return json.data;
+    },
+  };
 }
 
 export const api = new ApiClient();

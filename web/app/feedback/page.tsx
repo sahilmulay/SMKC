@@ -131,6 +131,17 @@ export default function CitizenFeedbackPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
       <div className="max-w-lg w-full bg-white rounded-xl border border-slate-300 p-6 sm:p-8 space-y-5">
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200">
+          <Link
+            href="/availability"
+            className="text-xs font-bold text-emerald-700 hover:underline"
+          >
+            Ward Service Availability →
+          </Link>
+          <Link href="/login" className="text-xs font-semibold text-slate-600 hover:underline">
+            Staff Sign In
+          </Link>
+        </div>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-lg bg-blue-700 text-white flex items-center justify-center">

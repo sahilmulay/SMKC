@@ -139,7 +139,13 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <div className="text-center pt-2">
+        <div className="text-center pt-2 flex flex-col gap-1.5">
+          <Link
+            href="/availability"
+            className="text-xs font-semibold text-emerald-700 hover:underline"
+          >
+            Public Ward Service Availability →
+          </Link>
           <Link
             href="/feedback"
             className="text-xs font-semibold text-blue-700 hover:underline"

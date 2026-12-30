@@ -54,7 +54,13 @@ export function Sidebar() {
     return true;
   });
 
-  if (pathname === '/login' || pathname === '/' || pathname === '/feedback') return null;
+  if (
+    pathname === '/login' ||
+    pathname === '/' ||
+    pathname === '/feedback' ||
+    pathname === '/availability'
+  )
+    return null;
 
   const sidebarContent = (
     <div className="flex flex-col h-full bg-white text-slate-900 border-r border-slate-200 w-64">
