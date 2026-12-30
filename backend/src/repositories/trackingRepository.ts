@@ -1,5 +1,6 @@
 import { db, IDatabaseConnection } from '../database/db';
 import { v4 as uuidv4 } from 'uuid';
+import { getIstDateString } from '../utils/istDate';
 
 export interface LocationPoint {
   id: string;
@@ -258,9 +259,18 @@ export class TrackingRepository {
       )
       WHERE ts.status = 'ACTIVE'
         AND a.check_out_time IS NULL
+        AND a.attendance_date = $1
+        AND EXISTS (
+          SELECT 1 FROM user_sessions us
+          WHERE us.user_id = e.user_id
+            AND us.revoked_at IS NULL
+            AND us.expires_at > $2
+        )
     `;
-    const params: any[] = [];
-    let pIdx = 1;
+    const today = getIstDateString();
+    const nowIso = new Date().toISOString();
+    const params: any[] = [today, nowIso];
+    let pIdx = 3;
 
     if (filters?.wardId) {
       sql += ` AND w.id = $${pIdx++}`;
