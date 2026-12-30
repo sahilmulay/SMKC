@@ -160,7 +160,7 @@ export default function TrackingPage() {
   const selectedEmployeeData = liveStaff.find((s) => s.employee_id === selectedEmpId);
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-5 max-w-7xl mx-auto bg-white">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-5 max-w-7xl mx-auto bg-transparent">
       {boundaryStatus === 'DRAFT_POSITION_UNVERIFIED' && (
         <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-lg flex items-start gap-2.5 text-amber-950 text-xs">
           <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />

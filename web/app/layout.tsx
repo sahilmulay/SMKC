@@ -19,12 +19,14 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="flex flex-col lg:flex-row min-h-screen bg-white text-slate-900 font-sans antialiased">
+      <body className="flex flex-col lg:flex-row min-h-screen bg-[#f6f7f9] text-slate-900 font-sans antialiased">
         <ThemeProvider>
           <LanguageProvider>
             <AuthProvider>
-              <Sidebar />
-              <main className="flex-1 min-w-0 overflow-y-auto pt-14 lg:pt-0 bg-white">
+              <div className="relative z-20 shrink-0">
+                <Sidebar />
+              </div>
+              <main className="flex-1 min-w-0 overflow-y-auto pt-14 lg:pt-0 bg-[#f6f7f9]">
                 <ErrorBoundary>
                   <AuthGuard>{children}</AuthGuard>
                 </ErrorBoundary>

@@ -4,33 +4,111 @@
 
 :root {
   --foreground-rgb: 15, 23, 42;
-  --background-rgb: 255, 255, 255;
+  --background-rgb: 245, 247, 250;
 }
 
 body {
   color: rgb(var(--foreground-rgb));
-  background: rgb(var(--background-rgb));
+  background:
+    radial-gradient(900px 400px at 8% -10%, rgba(15, 47, 79, 0.055), transparent 70%),
+    radial-gradient(700px 350px at 95% 0%, rgba(16, 185, 129, 0.04), transparent 70%),
+    rgb(var(--background-rgb));
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Subtle modern Indian civic accent line */
+.civic-accent-line {
+  height: 3px;
+  background: linear-gradient(
+    to right,
+    #f59e0b 0%,
+    #f59e0b 30%,
+    #0f2f4f 30%,
+    #0f2f4f 70%,
+    #10b981 70%,
+    #10b981 100%
+  );
+}
+
+.modern-card {
+  background-color: #ffffff;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 1rem;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 4px 16px -10px rgba(15, 23, 42, 0.06);
+}
+
+.modern-card-interactive {
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.modern-card-interactive:hover {
+  background-color: #f5f8fc;
+  border-color: #93b4d4;
+  box-shadow:
+    0 8px 24px -10px rgba(15, 47, 79, 0.16),
+    0 2px 6px rgba(15, 23, 42, 0.05);
+  transform: translateY(-1.5px);
+}
+
+html.dark .modern-card-interactive:hover {
+  background-color: #1b2842 !important;
+  border-color: #3b5984 !important;
+}
+
+.civic-split-panel {
+  background: linear-gradient(160deg, #09203f 0%, #0f2f4f 52%, #134a73 100%);
+}
+
+/* Global focus & tabular number polish */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible {
+  outline: 2px solid rgba(15, 47, 79, 0.35);
+  outline-offset: 1px;
+}
+
+/* Subtle custom scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.65);
 }
 
 /* Global Dark Theme overrides (toggled from Settings -> Theme) */
 html.dark body,
 html.dark main {
-  background-color: #0f172a !important;
+  background: #0b1120 !important;
   color: #f1f5f9 !important;
 }
 
-html.dark .bg-white {
-  background-color: #1e293b !important;
+html.dark .bg-white,
+html.dark .modern-card {
+  background-color: #131c2e !important;
+  border-color: #25324a !important;
 }
 
+html.dark .bg-\[\#f6f7f9\],
 html.dark .bg-slate-50,
 html.dark .bg-slate-50\/40 {
-  background-color: #0f172a !important;
+  background-color: #0b1120 !important;
 }
 
 html.dark .bg-slate-100,
 html.dark .bg-slate-100\/75 {
-  background-color: #334155 !important;
+  background-color: #1f2b42 !important;
 }
 
 html.dark .text-slate-900,
@@ -51,7 +129,7 @@ html.dark .text-slate-400 {
 html.dark .border-slate-200,
 html.dark .border-slate-300,
 html.dark .border-slate-100 {
-  border-color: #334155 !important;
+  border-color: #25324a !important;
 }
 
 html.dark input,
@@ -59,16 +137,16 @@ html.dark select,
 html.dark textarea {
   background-color: #0f172a !important;
   color: #f1f5f9 !important;
-  border-color: #475569 !important;
-}
-
-html.dark aside > div {
-  background-color: #1e293b !important;
   border-color: #334155 !important;
 }
 
+html.dark aside > div {
+  background-color: #111a2c !important;
+  border-color: #25324a !important;
+}
+
 html.dark table tr:hover {
-  background-color: #273549 !important;
+  background-color: #1a253c !important;
 }
 
 /* Compact Mode spacing */
@@ -82,6 +160,6 @@ html.compact-mode table th {
 .leaflet-container {
   width: 100%;
   height: 100%;
-  border-radius: 0.5rem;
+  border-radius: 0.75rem;
   z-index: 10;
 }

@@ -129,25 +129,35 @@ export default function CitizenFeedbackPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
-      <div className="max-w-lg w-full bg-white rounded-xl border border-slate-300 p-6 sm:p-8 space-y-5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <img
-              src="/images/smkc-logo.jpg"
-              alt="Sangli Miraj Kupwad Municipal Corporation Logo"
-              className="w-11 h-11 object-contain shrink-0"
-            />
-            <div>
-              <h1 className="text-lg font-bold text-slate-900">Citizen Review &amp; Complaint</h1>
-              <p className="text-xs font-medium text-slate-600">Sangli Miraj Kupwad Municipal Corporation</p>
+    <div className="min-h-screen flex flex-col bg-[#f6f7f9]">
+      <div className="civic-accent-line" />
+      <main className="flex-1 flex items-start justify-center p-4 sm:p-8">
+        <div className="max-w-2xl w-full modern-card overflow-hidden">
+          <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3.5">
+              <img
+                src="/images/smkc-logo.jpg"
+                alt="Sangli Miraj Kupwad Municipal Corporation Logo"
+                className="w-11 h-11 object-contain rounded-full border border-slate-200 p-0.5 shrink-0"
+              />
+              <div>
+                <h1 className="text-lg font-bold text-slate-900 tracking-tight">
+                  Citizen Review &amp; Complaint
+                </h1>
+                <p className="text-xs text-slate-500">
+                  Sangli Miraj Kupwad Municipal Corporation
+                </p>
+              </div>
             </div>
+            <Link
+              href="/login"
+              className="text-xs font-semibold text-[#0f2f4f] bg-[#eef3f8] hover:bg-[#dfe9f2] px-3 py-1.5 rounded-xl inline-flex items-center gap-1 transition"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Login</span>
+            </Link>
           </div>
-          <Link href="/login" className="text-xs font-semibold text-blue-700 hover:underline flex items-center gap-1">
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Login</span>
-          </Link>
-        </div>
+          <div className="p-6 space-y-5">
 
         {/* Mode Switcher */}
         <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-lg">
@@ -376,13 +386,15 @@ export default function CitizenFeedbackPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-2.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg font-bold text-sm"
+              className="w-full py-3 rounded-xl bg-[#15803d] hover:bg-[#166534] text-white font-semibold text-sm transition shadow-sm"
             >
               {submitting ? 'Submitting...' : 'Submit Review / Complaint'}
             </button>
           </form>
         )}
-      </div>
+          </div>
+        </div>
+      </main>
     </div>
   );
 }

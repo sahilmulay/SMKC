@@ -6,7 +6,16 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/authContext';
 import { AppLang, LANGUAGE_LABELS, useLanguage } from '@/lib/i18n';
 import { VoiceGuidanceCard } from '@/components/VoiceGuidanceCard';
-import { Lock, User, Eye, EyeOff, AlertCircle } from 'lucide-react';
+import {
+  Lock,
+  User,
+  Eye,
+  EyeOff,
+  AlertCircle,
+  MessageSquareWarning,
+  Search,
+  ArrowRight,
+} from 'lucide-react';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -23,7 +32,6 @@ export default function LoginPage() {
     e.preventDefault();
     setError(null);
     setLoading(true);
-
     try {
       await login({ username, password });
       router.push('/dashboard');
@@ -34,149 +42,191 @@ export default function LoginPage() {
     }
   };
 
-  const handleQuickLogin = (u: string, p: string) => {
-    setUsername(u);
-    setPassword(p);
-  };
-
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
-      <div className="max-w-md w-full bg-white rounded-xl border border-slate-300 p-6 sm:p-8 space-y-5">
-        {/* Language Selector */}
-        <div className="flex justify-end gap-1.5">
-          {(['en', 'mr', 'kn'] as AppLang[]).map((l) => (
-            <button
-              key={l}
-              type="button"
-              onClick={() => setLang(l)}
-              className={`px-2.5 py-1 rounded text-xs font-semibold border ${
-                lang === l
-                  ? 'bg-blue-700 text-white border-blue-700'
-                  : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-100'
-              }`}
-            >
-              {LANGUAGE_LABELS[l]}
-            </button>
-          ))}
-        </div>
+    <div className="min-h-screen bg-[#f6f7f9] flex flex-col">
+      <div className="civic-accent-line" />
 
-        {/* Official SMKC Municipal Header */}
-        <div className="text-center space-y-2">
-          <img
-            src="/images/smkc-logo.jpg"
-            alt="Sangli Miraj Kupwad Municipal Corporation Logo"
-            className="w-16 h-16 mx-auto object-contain"
-          />
-          <h1 className="text-2xl font-bold text-slate-900">{t('brandTitle')}</h1>
-          <p className="text-xs font-bold text-blue-800 uppercase tracking-wide">
-            {t('brandSubtitle')}
-          </p>
-          <p className="text-xs text-slate-600">{t('loginSubtitle')}</p>
-        </div>
+      <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
+        <div className="max-w-4xl w-full bg-white rounded-3xl border border-slate-200/90 shadow-xl shadow-slate-200/50 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+          {/* Left Institutional Brand Panel */}
+          <div className="lg:col-span-5 civic-split-panel text-white p-8 flex flex-col justify-between gap-8">
+            <div className="space-y-5">
+              <div className="w-16 h-16 rounded-full bg-white p-1.5 shadow-md">
+                <img
+                  src="/images/smkc-logo.jpg"
+                  alt="Sangli Miraj Kupwad Municipal Corporation"
+                  className="w-full h-full object-contain rounded-full"
+                />
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-amber-300">
+                  Official Civic Portal
+                </p>
+                <h1 className="text-2xl font-bold tracking-tight mt-1">
+                  {t('brandTitle')}
+                </h1>
+                <p className="text-sm text-blue-100 mt-1">
+                  Sangli Miraj Kupwad Municipal Corporation
+                </p>
+              </div>
+              <p className="text-xs text-blue-100/85 leading-relaxed">
+                Unified field attendance monitoring, live ward supervision, citizen grievance redressal, and audited reporting.
+              </p>
+            </div>
 
-        <VoiceGuidanceCard contextKey="login" />
-
-        {error && (
-          <div className="p-3 bg-red-50 border border-red-300 rounded-lg flex items-center gap-2 text-red-800 text-xs font-medium">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="login-username" className="block text-xs font-bold text-slate-800 mb-1.5">
-              {t('username')}
-            </label>
-            <div className="relative">
-              <User className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
-              <input
-                id="login-username"
-                name="username"
-                type="text"
-                autoComplete="username"
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="superadmin / admin / sup_sangli"
-                className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-blue-700"
-              />
+            <div className="space-y-2.5">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-blue-200/80">
+                Public Services
+              </p>
+              <Link
+                href="/feedback"
+                className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 transition text-xs font-semibold"
+              >
+                <span className="flex items-center gap-2.5">
+                  <MessageSquareWarning className="w-4 h-4 text-amber-300" />
+                  Submit Citizen Complaint
+                </span>
+                <ArrowRight className="w-3.5 h-3.5 opacity-80" />
+              </Link>
+              <Link
+                href="/feedback"
+                className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 transition text-xs font-semibold"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Search className="w-4 h-4 text-emerald-300" />
+                  Track Complaint Ticket
+                </span>
+                <ArrowRight className="w-3.5 h-3.5 opacity-80" />
+              </Link>
             </div>
           </div>
 
-          <div>
-            <label htmlFor="login-password" className="block text-xs font-bold text-slate-800 mb-1.5">
-              {t('password')}
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
-              <input
-                id="login-password"
-                name="password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full pl-9 pr-10 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-blue-700"
-              />
-              <button
-                type="button"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-3 text-slate-600 hover:text-slate-900"
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
+          {/* Right Sign-In Form Panel */}
+          <div className="lg:col-span-7 p-6 sm:p-10 space-y-6">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-bold text-slate-900">Sign In</h2>
+                <p className="text-xs text-slate-500 mt-0.5">{t('loginSubtitle')}</p>
+              </div>
+              <div className="grid grid-cols-3 gap-0.5 p-1 bg-slate-100 rounded-xl shrink-0">
+                {(['en', 'mr', 'kn'] as AppLang[]).map((l) => (
+                  <button
+                    key={l}
+                    type="button"
+                    onClick={() => setLang(l)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
+                      lang === l
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    {LANGUAGE_LABELS[l]}
+                  </button>
+                ))}
+              </div>
             </div>
+
+            {error && (
+              <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 flex items-center gap-2 text-rose-800 text-xs font-medium">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label htmlFor="login-username" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  {t('username')}
+                </label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+                  <input
+                    id="login-username"
+                    name="username"
+                    type="text"
+                    autoComplete="username"
+                    required
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="superadmin / admin / sup_sangli"
+                    className="w-full pl-10 pr-4 py-3 bg-slate-50/70 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-[#0f2f4f] focus:ring-2 focus:ring-[#0f2f4f]/10 transition"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="login-password" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  {t('password')}
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+                  <input
+                    id="login-password"
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full pl-10 pr-11 py-3 bg-slate-50/70 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-[#0f2f4f] focus:ring-2 focus:ring-[#0f2f4f]/10 transition"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3.5 top-3.5 text-slate-400 hover:text-slate-700"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-3 px-4 rounded-xl bg-[#15803d] hover:bg-[#166534] text-white font-semibold text-sm transition shadow-sm disabled:opacity-50"
+              >
+                {loading ? t('authenticating') : t('signIn')}
+              </button>
+            </form>
+
+            <VoiceGuidanceCard contextKey="login" />
+
+            {process.env.NODE_ENV !== 'production' && (
+              <div className="pt-4 border-t border-slate-100 space-y-2">
+                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                  {t('devDemoTitle')}
+                </p>
+                <div className="grid grid-cols-2 gap-2.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUsername('superadmin');
+                      setPassword('Admin@123');
+                    }}
+                    className="px-3.5 py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-left transition"
+                  >
+                    <div className="font-semibold text-slate-900">Super Admin</div>
+                    <div className="text-[11px] text-slate-500">superadmin</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUsername('sup_sangli');
+                      setPassword('Supervisor@123');
+                    }}
+                    className="px-3.5 py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-left transition"
+                  >
+                    <div className="font-semibold text-emerald-700">Supervisor</div>
+                    <div className="text-[11px] text-slate-500">sup_sangli</div>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-3 px-4 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-lg text-sm transition disabled:opacity-50"
-          >
-            {loading ? t('authenticating') : t('signIn')}
-          </button>
-        </form>
-
-        <div className="text-center pt-2">
-          <Link
-            href="/feedback"
-            className="text-xs font-semibold text-blue-700 hover:underline"
-          >
-            Citizen Review &amp; Complaints Form →
-          </Link>
         </div>
-
-        {/* Development-Only Demo Credentials */}
-        {process.env.NODE_ENV !== 'production' && (
-          <div className="pt-4 border-t border-slate-200 space-y-2">
-            <p className="text-[11px] font-bold text-amber-800 uppercase text-center">
-              {t('devDemoTitle')}
-            </p>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('superadmin', 'Admin@123')}
-                className="p-2.5 bg-slate-50 hover:bg-slate-100 text-slate-900 rounded border border-slate-300 text-left"
-              >
-                <div className="font-bold text-blue-800">Super Admin</div>
-                <div className="text-[11px] text-slate-600">superadmin</div>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('sup_sangli', 'Supervisor@123')}
-                className="p-2.5 bg-slate-50 hover:bg-slate-100 text-slate-900 rounded border border-slate-300 text-left"
-              >
-                <div className="font-bold text-green-800">Supervisor</div>
-                <div className="text-[11px] text-slate-600">sup_sangli</div>
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+      </main>
     </div>
   );
 }
