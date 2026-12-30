@@ -413,6 +413,7 @@ export default function PublicAvailabilityPage() {
                             ? new Date(w.lastUpdated).toLocaleTimeString([], {
                                 hour: '2-digit',
                                 minute: '2-digit',
+                                hour12: true,
                               })
                             : '--:--'}
                         </span>

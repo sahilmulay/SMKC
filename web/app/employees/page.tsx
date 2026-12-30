@@ -726,7 +726,7 @@ export default function EmployeesPage() {
                       <div>
                         <span className="font-mono font-bold text-slate-900">{rec.attendance_date}</span>
                         <span className="ml-2 text-slate-600">
-                          Check-In: {rec.check_in_time ? new Date(rec.check_in_time).toLocaleTimeString() : '-'} • Check-Out: {rec.check_out_time ? new Date(rec.check_out_time).toLocaleTimeString() : 'ACTIVE'}
+                          Check-In: {rec.check_in_time ? new Date(rec.check_in_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }) : '-'} • Check-Out: {rec.check_out_time ? new Date(rec.check_out_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }) : 'ACTIVE'}
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5">

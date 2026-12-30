@@ -217,7 +217,7 @@ export default function MapComponent({
           ? 'Latest Breadcrumb'
           : `Waypoint #${idx + 1}`;
         const tsText = p.device_timestamp
-          ? new Date(p.device_timestamp).toLocaleTimeString()
+          ? new Date(p.device_timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })
           : 'Unknown';
 
         const waypoint = L.circleMarker([Number(p.latitude), Number(p.longitude)], {
@@ -314,7 +314,7 @@ export default function MapComponent({
           <p style="margin: 2px 0;"><strong>GPS:</strong> <a href="https://www.google.com/maps/search/?api=1&query=${lat.toFixed(6)},${lng.toFixed(6)}" target="_blank" rel="noopener noreferrer" style="color: #1d4ed8; font-weight: 600; text-decoration: underline;">${lat.toFixed(6)}, ${lng.toFixed(6)} ↗</a></p>
           <p style="margin: 2px 0;"><strong>Status:</strong> <span style="font-weight: bold; color: ${markerColor};">ACTIVE (${s.geofence_status})</span></p>
           <p style="margin: 2px 0;"><strong>Accuracy:</strong> &plusmn;${s.accuracy}m</p>
-          <p style="margin: 2px 0; color: #64748b; font-size: 10px;">Last seen: ${new Date(s.last_updated).toLocaleTimeString()}</p>
+          <p style="margin: 2px 0; color: #64748b; font-size: 10px;">Last seen: ${new Date(s.last_updated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}</p>
         </div>
       `;
 

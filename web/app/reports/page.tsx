@@ -400,7 +400,7 @@ export default function ReportsPage() {
                       <td className="py-2.5 px-4 text-slate-600">{row.department_name}</td>
                       <td className="py-2.5 px-4 font-semibold text-sky-700">Ward {row.ward_number}</td>
                       <td className="py-2.5 px-4">
-                        {row.check_in_time ? new Date(row.check_in_time).toLocaleTimeString() : '-'}
+                        {row.check_in_time ? new Date(row.check_in_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }) : '-'}
                         {row.punctuality_status && (
                           <span
                             className={`ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-bold ${
@@ -415,7 +415,7 @@ export default function ReportsPage() {
                           </span>
                         )}
                       </td>
-                      <td className="py-2.5 px-4">{row.check_out_time ? new Date(row.check_out_time).toLocaleTimeString() : 'ACTIVE'}</td>
+                      <td className="py-2.5 px-4">{row.check_out_time ? new Date(row.check_out_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }) : 'ACTIVE'}</td>
                       <td className="py-2.5 px-4">{row.total_duty_minutes ? `${(row.total_duty_minutes / 60).toFixed(1)} hrs` : '-'}</td>
                       <td className="py-2.5 px-4">
                         <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${badge.className}`}>

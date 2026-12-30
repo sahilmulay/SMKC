@@ -160,7 +160,7 @@ const LEAFLET_HTML = `<!DOCTYPE html>
             iconAnchor: [23, 23]
           });
           var m = L.marker([emp.latitude, emp.longitude], { icon: icon });
-          var timeStr = emp.last_updated ? new Date(emp.last_updated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-';
+          var timeStr = emp.last_updated ? new Date(emp.last_updated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }) : '-';
           var accStr = typeof emp.accuracy === 'number' ? Math.round(emp.accuracy) + 'm' : '-';
           var latTxt = Number(emp.latitude).toFixed(6);
           var lngTxt = Number(emp.longitude).toFixed(6);

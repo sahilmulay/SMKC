@@ -255,7 +255,7 @@ export default function DashboardOverviewPage() {
                         {badge.label}
                       </span>
                       <p className="text-[11px] text-slate-600 mt-0.5">
-                        {t('updatedAt')}: {staff.last_updated ? new Date(staff.last_updated).toLocaleTimeString() : '-'}
+                        {t('updatedAt')}: {staff.last_updated ? new Date(staff.last_updated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }) : '-'}
                       </p>
                     </div>
                   </div>
@@ -296,7 +296,7 @@ export default function DashboardOverviewPage() {
                       <p className="text-sm font-bold text-slate-900 truncate">{evt.employee_name}</p>
                     </div>
                     <p className="text-xs text-slate-600 mt-0.5 truncate">
-                      Ward {evt.ward_number} ({evt.ward_name}) • {new Date(evt.event_timestamp).toLocaleTimeString()}
+                      Ward {evt.ward_number} ({evt.ward_name}) • {new Date(evt.event_timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}
                     </p>
                   </div>
                   <div className="shrink-0">

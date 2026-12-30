@@ -379,7 +379,7 @@ export default function TrackingPage() {
                       </p>
                     )}
                   <p><strong>GPS Accuracy:</strong> &plusmn;{selectedEmployeeData.accuracy} meters</p>
-                  <p><strong>Last Update:</strong> {new Date(selectedEmployeeData.last_updated).toLocaleTimeString()}</p>
+                  <p><strong>Last Update:</strong> {new Date(selectedEmployeeData.last_updated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}</p>
                 </div>
 
                 <div className="pt-2 border-t">
