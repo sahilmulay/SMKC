@@ -82,4 +82,17 @@ export const secureStorage = {
       return false;
     }
   },
+
+  async getOrCreateDeviceId(): Promise<string> {
+    const key = 'smkc_rn_device_id';
+    try {
+      const existing = await AsyncStorage.getItem(key);
+      if (existing) return existing;
+      const created = `rn-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      await AsyncStorage.setItem(key, created);
+      return created;
+    } catch {
+      return `rn-fallback-${Date.now()}`;
+    }
+  },
 };

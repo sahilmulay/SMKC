@@ -185,9 +185,10 @@ export const apiClient = {
     refreshToken: string;
     user: AuthUser;
   }> {
+    const deviceId = await secureStorage.getOrCreateDeviceId();
     return request('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username, password, deviceId }),
     });
   },
 

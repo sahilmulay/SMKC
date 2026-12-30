@@ -179,11 +179,22 @@ class ApiClient {
   // --- Auth APIs ---
   auth = {
     login: async (credentials: { username: string; password: string }) => {
+      let deviceId: string | undefined;
+      if (typeof window !== 'undefined') {
+        deviceId = localStorage.getItem('smkc_web_device_id') || undefined;
+        if (!deviceId) {
+          deviceId =
+            typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+              ? `web-${crypto.randomUUID()}`
+              : `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+          localStorage.setItem('smkc_web_device_id', deviceId);
+        }
+      }
       const res = await this.request<{ accessToken: string; refreshToken: string; user: any }>(
         '/auth/login',
         {
           method: 'POST',
-          body: JSON.stringify(credentials),
+          body: JSON.stringify({ ...credentials, deviceId }),
         }
       );
       this.setTokens(res.data.accessToken, res.data.refreshToken);

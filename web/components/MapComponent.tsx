@@ -233,7 +233,7 @@ export default function MapComponent({
             <strong style="color: ${color};">#${idx + 1} • ${label}</strong>
             <hr style="margin: 4px 0; border: none; border-top: 1px solid #e2e8f0;" />
             <p style="margin: 2px 0;"><strong>Time:</strong> ${tsText}</p>
-            <p style="margin: 2px 0;"><strong>GPS:</strong> ${Number(p.latitude).toFixed(6)}, ${Number(p.longitude).toFixed(6)}</p>
+            <p style="margin: 2px 0;"><strong>GPS:</strong> <a href="https://www.google.com/maps/search/?api=1&query=${Number(p.latitude).toFixed(6)},${Number(p.longitude).toFixed(6)}" target="_blank" rel="noopener noreferrer" style="color: #1d4ed8; text-decoration: underline;">${Number(p.latitude).toFixed(6)}, ${Number(p.longitude).toFixed(6)}</a></p>
             ${p.accuracy !== undefined ? `<p style="margin: 2px 0;"><strong>Accuracy:</strong> ±${Number(p.accuracy).toFixed(1)}m</p>` : ''}
           </div>
         `);
@@ -256,29 +256,42 @@ export default function MapComponent({
         /supervisor/i.test(s.designation || '');
       const roleLetter = isSupervisor ? 'S' : 'E';
       const markerColor = isSupervisor ? '#7c3aed' : '#15803d';
+      const glowColor = isSupervisor ? 'rgba(124, 58, 237, 0.45)' : 'rgba(22, 163, 74, 0.45)';
+      const size = isSelected ? 36 : 30;
+      const haloSize = size + 16;
 
       const customIcon = L.divIcon({
         className: 'custom-div-icon',
         html: `
-          <div style="
-            background-color: ${markerColor};
-            width: ${isSelected ? 36 : 30}px;
-            height: ${isSelected ? 36 : 30}px;
-            border-radius: 50%;
-            border: 3px solid ${isSelected ? '#f59e0b' : 'white'};
-            box-shadow: ${isSelected ? '0 0 0 4px rgba(245, 158, 11, 0.35), 0 3px 8px rgba(0,0,0,0.45)' : '0 2px 5px rgba(0,0,0,0.4)'};
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: white;
-            font-weight: 800;
-            font-size: ${isSelected ? 14 : 12}px;
-          ">
-            ${roleLetter}
+          <div style="position: relative; width: ${haloSize}px; height: ${haloSize}px; display: flex; align-items: center; justify-content: center;">
+            <div style="
+              position: absolute;
+              inset: 0;
+              border-radius: 50%;
+              background: ${glowColor};
+              animation: smkcPulseGlow 1.8s ease-out infinite;
+            "></div>
+            <div style="
+              position: relative;
+              background-color: ${markerColor};
+              width: ${size}px;
+              height: ${size}px;
+              border-radius: 50%;
+              border: 3px solid ${isSelected ? '#f59e0b' : 'white'};
+              box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              color: white;
+              font-weight: 800;
+              font-size: ${isSelected ? 14 : 12}px;
+            ">
+              ${roleLetter}
+            </div>
           </div>
         `,
-        iconSize: isSelected ? [36, 36] : [30, 30],
-        iconAnchor: isSelected ? [18, 18] : [15, 15],
+        iconSize: [haloSize, haloSize],
+        iconAnchor: [haloSize / 2, haloSize / 2],
       });
 
       const marker = L.marker([lat, lng], {
@@ -298,7 +311,7 @@ export default function MapComponent({
           <p style="margin: 0; color: #6b7280; font-size: 11px;">${isSupervisor ? 'Supervisor (S)' : 'Field Employee (E)'} • ${s.employee_code}</p>
           <hr style="margin: 6px 0; border: none; border-top: 1px solid #e5e7eb;" />
           <p style="margin: 2px 0;"><strong>Ward:</strong> Ward ${s.ward_number} (${s.ward_name})</p>
-          <p style="margin: 2px 0;"><strong>GPS:</strong> ${lat.toFixed(6)}, ${lng.toFixed(6)}</p>
+          <p style="margin: 2px 0;"><strong>GPS:</strong> <a href="https://www.google.com/maps/search/?api=1&query=${lat.toFixed(6)},${lng.toFixed(6)}" target="_blank" rel="noopener noreferrer" style="color: #1d4ed8; font-weight: 600; text-decoration: underline;">${lat.toFixed(6)}, ${lng.toFixed(6)} ↗</a></p>
           <p style="margin: 2px 0;"><strong>Status:</strong> <span style="font-weight: bold; color: ${markerColor};">ACTIVE (${s.geofence_status})</span></p>
           <p style="margin: 2px 0;"><strong>Accuracy:</strong> &plusmn;${s.accuracy}m</p>
           <p style="margin: 2px 0; color: #64748b; font-size: 10px;">Last seen: ${new Date(s.last_updated).toLocaleTimeString()}</p>
@@ -368,6 +381,13 @@ export default function MapComponent({
 
   return (
     <div className="relative w-full h-full min-h-[550px]">
+      <style>{`
+        @keyframes smkcPulseGlow {
+          0% { transform: scale(0.75); opacity: 0.9; }
+          70% { transform: scale(1.25); opacity: 0.25; }
+          100% { transform: scale(0.75); opacity: 0.9; }
+        }
+      `}</style>
       <div
         ref={mapContainerRef}
         className="w-full h-full min-h-[550px] rounded-xl shadow-inner border border-slate-300"

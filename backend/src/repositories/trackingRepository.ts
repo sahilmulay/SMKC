@@ -271,8 +271,14 @@ export class TrackingRepository {
       params.push(filters.departmentId);
     }
 
-    sql += ' ORDER BY e.first_name ASC';
-    return await this.connection.query<LiveTrackingStatus>(sql, params);
+    sql += ' ORDER BY e.first_name ASC, lh.device_timestamp DESC NULLS LAST, a.check_in_time DESC';
+    const rows = await this.connection.query<LiveTrackingStatus>(sql, params);
+    const seenEmployees = new Set<string>();
+    return rows.filter((row) => {
+      if (seenEmployees.has(row.employee_id)) return false;
+      seenEmployees.add(row.employee_id);
+      return true;
+    });
   }
 
   async getTrail(employeeId: string, dateStr: string): Promise<LocationPoint[]> {

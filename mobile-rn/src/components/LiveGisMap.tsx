@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { Colors, Radius } from '../theme/tokens';
 
@@ -42,10 +42,34 @@ const LEAFLET_HTML = `<!DOCTYPE html>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #F1F5F9; }
+    @keyframes pulseGlow {
+      0% { transform: scale(0.75); opacity: 0.9; }
+      70% { transform: scale(1.25); opacity: 0.25; }
+      100% { transform: scale(0.75); opacity: 0.9; }
+    }
+    .pin-wrap {
+      position: relative;
+      width: 46px;
+      height: 46px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .pin-glow {
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      background: rgba(22, 163, 74, 0.45);
+      animation: pulseGlow 1.8s ease-out infinite;
+    }
+    .pin-glow.sup {
+      background: rgba(124, 58, 237, 0.45);
+    }
     .emp-pin {
+      position: relative;
       background: #15803D;
       color: #fff;
-      border: 2px solid #fff;
+      border: 2.5px solid #fff;
       border-radius: 9999px;
       width: 28px;
       height: 28px;
@@ -53,7 +77,7 @@ const LEAFLET_HTML = `<!DOCTYPE html>
       align-items: center;
       justify-content: center;
       font: 800 12px/1 system-ui, sans-serif;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35);
     }
     .emp-pin.sup {
       background: #7C3AED;
@@ -92,6 +116,13 @@ const LEAFLET_HTML = `<!DOCTYPE html>
       return WARD_COLORS[idx];
     }
 
+    function openMaps(lat, lng) {
+      if (window.ReactNativeWebView) {
+        window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'openMaps', lat: lat, lng: lng }));
+      }
+      return false;
+    }
+
     window.renderMapState = function(payload) {
       try {
         if (payload.geoJson && !wardLayer) {
@@ -124,16 +155,19 @@ const LEAFLET_HTML = `<!DOCTYPE html>
           var letter = isSup ? 'S' : 'E';
           var icon = L.divIcon({
             className: '',
-            html: '<div class="emp-pin ' + (isSup ? 'sup ' : '') + (isSelected ? 'selected' : '') + '">' + letter + '</div>',
-            iconSize: isSelected ? [34, 34] : [28, 28],
-            iconAnchor: isSelected ? [17, 17] : [14, 14]
+            html: '<div class="pin-wrap"><div class="pin-glow ' + (isSup ? 'sup' : '') + '"></div><div class="emp-pin ' + (isSup ? 'sup ' : '') + (isSelected ? 'selected' : '') + '">' + letter + '</div></div>',
+            iconSize: [46, 46],
+            iconAnchor: [23, 23]
           });
           var m = L.marker([emp.latitude, emp.longitude], { icon: icon });
           var timeStr = emp.last_updated ? new Date(emp.last_updated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-';
           var accStr = typeof emp.accuracy === 'number' ? Math.round(emp.accuracy) + 'm' : '-';
+          var latTxt = Number(emp.latitude).toFixed(6);
+          var lngTxt = Number(emp.longitude).toFixed(6);
           m.bindPopup(
             '<b>' + emp.employee_name + ' (' + letter + ')</b><br/>' +
             (emp.employee_code || '') + ' • Ward ' + (emp.ward_number || '-') + '<br/>' +
+            'GPS: <a href="#" onclick="return openMaps(' + emp.latitude + ',' + emp.longitude + ')" style="color:#1D4ED8;font-weight:700;text-decoration:underline;">' + latTxt + ', ' + lngTxt + ' ↗</a><br/>' +
             'Accuracy: ±' + accStr + '<br/>Updated: ' + timeStr
           );
           m.on('click', function() {
@@ -220,6 +254,8 @@ export function LiveGisMap({
             const msg = JSON.parse(event.nativeEvent.data);
             if (msg?.type === 'select' && msg.employeeId && onSelectEmployee) {
               onSelectEmployee(String(msg.employeeId));
+            } else if (msg?.type === 'openMaps' && typeof msg.lat === 'number' && typeof msg.lng === 'number') {
+              void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${msg.lat},${msg.lng}`);
             }
           } catch {
             // ignore malformed message

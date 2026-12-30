@@ -17,6 +17,7 @@ router.post(
       const result = await authService.login({
         username: req.body.username,
         password: req.body.password,
+        deviceId: req.body.deviceId,
         userAgent: req.headers['user-agent'],
         ipAddress: req.ip,
       });

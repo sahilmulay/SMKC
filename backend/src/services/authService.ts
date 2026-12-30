@@ -6,10 +6,22 @@ import { auditRepository } from '../repositories/auditRepository';
 import { generateAccessToken, generateRefreshToken, hashToken } from '../utils/jwt';
 import { AppError } from '../utils/errors';
 
+function extractDeviceId(userAgent?: string | null): string | null {
+  if (!userAgent) return null;
+  const match = userAgent.match(/^\[device:([^\]]+)\]/);
+  return match ? match[1] : null;
+}
+
+function formatSessionUserAgent(userAgent?: string, deviceId?: string): string | undefined {
+  if (!deviceId) return userAgent;
+  return `[device:${deviceId}]${userAgent ? ` ${userAgent}` : ''}`;
+}
+
 export class AuthService {
   async login(credentials: {
     username: string;
     password: string;
+    deviceId?: string;
     userAgent?: string;
     ipAddress?: string;
   }) {
@@ -30,6 +42,34 @@ export class AuthService {
     const roles = await userRepository.getUserRoles(user.id);
     const employee = await employeeRepository.findByUserId(user.id);
 
+    // Enforce single active device login for supervisors and field employees
+    const requiresSingleDevice =
+      roles.includes('SUPERVISOR') || roles.includes('FIELD_EMPLOYEE');
+    if (requiresSingleDevice) {
+      const activeSessions = await sessionRepository.findActiveByUserId(user.id);
+      const incomingDevice = credentials.deviceId || null;
+
+      for (const active of activeSessions) {
+        const activeDevice = extractDeviceId(active.user_agent);
+        if (incomingDevice && activeDevice !== incomingDevice) {
+          throw AppError.conflict(
+            'This account is already logged in on another device. Please log out from the active device first.',
+            'ACTIVE_SESSION_EXISTS'
+          );
+        }
+        if (!incomingDevice && activeDevice) {
+          throw AppError.conflict(
+            'This account is already logged in on another device. Please log out from the active device first.',
+            'ACTIVE_SESSION_EXISTS'
+          );
+        }
+      }
+
+      if (incomingDevice && activeSessions.length > 0) {
+        await sessionRepository.revokeAllUserSessions(user.id);
+      }
+    }
+
     const accessToken = generateAccessToken({
       userId: user.id,
       username: user.username,
@@ -45,7 +85,7 @@ export class AuthService {
       user.id,
       refreshHash,
       expiresAt,
-      credentials.userAgent,
+      formatSessionUserAgent(credentials.userAgent, credentials.deviceId),
       credentials.ipAddress
     );
 
@@ -114,11 +154,12 @@ export class AuthService {
     const { token: newRefreshToken, hash: newRefreshHash } = generateRefreshToken(user.id);
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
+    const existingDeviceId = extractDeviceId(session.user_agent) || undefined;
     await sessionRepository.createSession(
       user.id,
       newRefreshHash,
       expiresAt,
-      userAgent,
+      formatSessionUserAgent(userAgent, existingDeviceId),
       ipAddress
     );
 

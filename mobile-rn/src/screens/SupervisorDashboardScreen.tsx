@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
+  Linking,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -29,6 +30,7 @@ import { CameraCaptureScreen } from './CameraCaptureScreen';
 
 type SupTab = 'dashboard' | 'map' | 'team' | 'profile';
 type TeamFilter = 'onDuty' | 'all';
+type MapRoleFilter = 'all' | 'supervisor' | 'employee';
 
 export function SupervisorDashboardScreen() {
   const {
@@ -43,6 +45,7 @@ export function SupervisorDashboardScreen() {
 
   const [activeTab, setActiveTab] = useState<SupTab>('dashboard');
   const [teamFilter, setTeamFilter] = useState<TeamFilter>('onDuty');
+  const [mapRoleFilter, setMapRoleFilter] = useState<MapRoleFilter>('all');
   const [cameraMode, setCameraMode] = useState<'none' | 'checkin' | 'checkout'>('none');
   const [employees, setEmployees] = useState<Record<string, unknown>[]>([]);
   const [liveStaff, setLiveStaff] = useState<Record<string, unknown>[]>([]);
@@ -117,18 +120,33 @@ export function SupervisorDashboardScreen() {
   const isTracking = attendance.status === 'PRESENT_TRACKING';
   const isCheckedOut = attendance.status === 'CHECKED_OUT';
 
-  const mapMarkers: LiveStaffMarker[] = liveStaff
+  const isSupMarker = (m: { role_name?: string; employee_code?: string; designation?: string }) =>
+    m.role_name === 'SUPERVISOR' ||
+    String(m.employee_code || '').includes('-SUP-') ||
+    /supervisor/i.test(m.designation || '');
+
+  const allMapMarkers: LiveStaffMarker[] = liveStaff
     .filter((item) => typeof item.latitude === 'number' && typeof item.longitude === 'number')
     .map((item) => ({
       employee_id: String(item.employee_id || ''),
       employee_code: item.employee_code ? String(item.employee_code) : undefined,
       employee_name: String(item.employee_name || 'Employee'),
+      designation: item.designation ? String(item.designation) : undefined,
+      role_name: item.role_name ? String(item.role_name) : undefined,
       ward_number: item.ward_number as number | string | undefined,
       latitude: Number(item.latitude),
       longitude: Number(item.longitude),
       accuracy: typeof item.accuracy === 'number' ? item.accuracy : undefined,
       last_updated: item.last_updated ? String(item.last_updated) : undefined,
     }));
+
+  const mapMarkers = allMapMarkers.filter((m) => {
+    const isSup = isSupMarker(m);
+    if (mapRoleFilter === 'supervisor') return isSup;
+    if (mapRoleFilter === 'employee') return !isSup;
+    return true;
+  });
+  const selectedMarker = allMapMarkers.find((m) => m.employee_id === selectedEmpId) || null;
 
   const handleRefresh = () => {
     refreshAttendance();
@@ -278,6 +296,24 @@ export function SupervisorDashboardScreen() {
                 />
               </View>
 
+              <View style={styles.segmentHeader}>
+                <SegmentedControl<MapRoleFilter>
+                  value={mapRoleFilter}
+                  onChange={setMapRoleFilter}
+                  options={[
+                    { value: 'all', label: `All (${allMapMarkers.length})` },
+                    {
+                      value: 'supervisor',
+                      label: `Sup (S) (${allMapMarkers.filter(isSupMarker).length})`,
+                    },
+                    {
+                      value: 'employee',
+                      label: `Emp (E) (${allMapMarkers.filter((m) => !isSupMarker(m)).length})`,
+                    },
+                  ]}
+                />
+              </View>
+
               {mapMarkers.length > 0 && (
                 <ScrollView
                   horizontal
@@ -287,6 +323,7 @@ export function SupervisorDashboardScreen() {
                 >
                   {mapMarkers.map((m) => {
                     const selected = selectedEmpId === m.employee_id;
+                    const roleLetter = isSupMarker(m) ? 'S' : 'E';
                     return (
                       <TouchableOpacity
                         key={m.employee_id}
@@ -297,12 +334,28 @@ export function SupervisorDashboardScreen() {
                         <Text
                           style={[styles.mapChipText, selected && styles.mapChipTextActive]}
                         >
-                          {m.employee_name}
+                          {roleLetter}: {m.employee_name}
                         </Text>
                       </TouchableOpacity>
                     );
                   })}
                 </ScrollView>
+              )}
+
+              {selectedMarker && (
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() =>
+                    void Linking.openURL(
+                      `https://www.google.com/maps/search/?api=1&query=${selectedMarker.latitude},${selectedMarker.longitude}`
+                    )
+                  }
+                  style={styles.gpsLinkBar}
+                >
+                  <Text style={styles.gpsLinkText}>
+                    GPS: {selectedMarker.latitude.toFixed(6)}, {selectedMarker.longitude.toFixed(6)} ↗
+                  </Text>
+                </TouchableOpacity>
               )}
 
               <View style={styles.mapWrapper}>
@@ -598,4 +651,17 @@ const styles = StyleSheet.create({
   mapChipText: { fontSize: 12, fontWeight: '600', color: Colors.textPrimary },
   mapChipTextActive: { color: '#FFFFFF' },
   mapWrapper: { flex: 1, padding: 12 },
+  gpsLinkBar: {
+    backgroundColor: '#EFF6FF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#BFDBFE',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  gpsLinkText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1D4ED8',
+    textDecorationLine: 'underline',
+  },
 });
