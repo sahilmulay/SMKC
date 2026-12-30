@@ -178,7 +178,7 @@ export function CameraCaptureScreen({ isCheckIn, onClose }: Props) {
           </View>
         ) : (
           <View style={styles.cameraWrap}>
-            <CameraView ref={cameraRef} style={styles.camera} facing="front" />
+            <CameraView ref={cameraRef} style={styles.camera} facing="front" mirror={true} />
           </View>
         )}
 
