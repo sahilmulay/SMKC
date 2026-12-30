@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { AppState } from 'react-native';
 import { AppConfig } from '../config/appConfig';
-import { apiClient, AuthUser, TodayAttendanceResponse, ApiError } from '../api/client';
+import { apiClient, AuthUser, TodayAttendanceResponse, ApiError, setOnSessionExpired } from '../api/client';
 import { secureStorage } from '../storage/secureStorage';
 import { offlineQueue } from '../storage/offlineQueue';
 import { startBackgroundTracking, stopBackgroundTracking } from '../services/backgroundTracking';
@@ -130,8 +130,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [refreshAttendance, refreshPendingSyncCount]);
 
   useEffect(() => {
+    setOnSessionExpired(() => {
+      void stopBackgroundTracking().catch(() => undefined);
+      setUser(null);
+      setAttendance({ status: 'NOT_CHECKED_IN', attendance: null });
+    });
+    return () => setOnSessionExpired(null);
+  }, []);
+
+  useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active' && user) {
+        apiClient.getMe().catch(() => undefined);
         syncOfflineQueue().catch(() => undefined);
       }
     });

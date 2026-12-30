@@ -70,13 +70,21 @@ export class ApiError extends Error {
 }
 
 let activeRefreshPromise: Promise<boolean> | null = null;
+let onSessionExpiredCallback: (() => void) | null = null;
+
+export function setOnSessionExpired(cb: (() => void) | null): void {
+  onSessionExpiredCallback = cb;
+}
 
 async function refreshTokens(): Promise<boolean> {
   if (activeRefreshPromise) return activeRefreshPromise;
 
   activeRefreshPromise = (async () => {
     const rt = await secureStorage.getRefreshToken();
-    if (!rt) return false;
+    if (!rt) {
+      onSessionExpiredCallback?.();
+      return false;
+    }
 
     try {
       const res = await fetch(`${AppConfig.baseUrl}/auth/refresh`, {
@@ -87,6 +95,7 @@ async function refreshTokens(): Promise<boolean> {
       if (!res.ok) {
         if (res.status === 401 || res.status === 403) {
           await secureStorage.clearSession();
+          onSessionExpiredCallback?.();
         }
         return false;
       }
@@ -142,6 +151,10 @@ async function request<T>(
     const refreshed = await refreshTokens();
     if (refreshed && !(options.body instanceof FormData)) {
       return request<T>(path, options, false);
+    }
+    if (!refreshed) {
+      await secureStorage.clearSession();
+      onSessionExpiredCallback?.();
     }
   }
 

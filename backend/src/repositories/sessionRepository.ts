@@ -60,6 +60,17 @@ export class SessionRepository {
     );
   }
 
+  async findActiveById(id: string): Promise<UserSession | null> {
+    const now = new Date().toISOString();
+    return await this.connection.queryOne<UserSession>(
+      `SELECT * FROM user_sessions
+       WHERE id = $1
+         AND revoked_at IS NULL
+         AND expires_at > $2`,
+      [id, now]
+    );
+  }
+
   async revokeSession(id: string): Promise<void> {
     const now = new Date().toISOString();
     await this.connection.execute(

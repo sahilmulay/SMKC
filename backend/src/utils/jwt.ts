@@ -8,6 +8,7 @@ export interface JwtUserPayload {
   roles: string[];
   employeeId?: string;
   wardId?: string;
+  sessionId?: string;
 }
 
 export function generateAccessToken(payload: JwtUserPayload): string {

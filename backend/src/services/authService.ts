@@ -42,9 +42,8 @@ export class AuthService {
     const roles = await userRepository.getUserRoles(user.id);
     const employee = await employeeRepository.findByUserId(user.id);
 
-    // Enforce single active device login for superadmin, supervisors, and field employees
+    // Enforce single active device login for supervisors and field employees (SUPER_ADMIN may use multiple devices)
     const requiresSingleDevice =
-      roles.includes('SUPER_ADMIN') ||
       roles.includes('SUPERVISOR') ||
       roles.includes('FIELD_EMPLOYEE');
     if (requiresSingleDevice) {
@@ -72,24 +71,25 @@ export class AuthService {
       }
     }
 
-    const accessToken = generateAccessToken({
-      userId: user.id,
-      username: user.username,
-      roles,
-      employeeId: employee?.id,
-      wardId: employee?.ward_id || undefined,
-    });
-
     const { token: refreshToken, hash: refreshHash } = generateRefreshToken(user.id);
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(); // 7 days
 
-    await sessionRepository.createSession(
+    const session = await sessionRepository.createSession(
       user.id,
       refreshHash,
       expiresAt,
       formatSessionUserAgent(credentials.userAgent, credentials.deviceId),
       credentials.ipAddress
     );
+
+    const accessToken = generateAccessToken({
+      userId: user.id,
+      username: user.username,
+      roles,
+      employeeId: employee?.id,
+      wardId: employee?.ward_id || undefined,
+      sessionId: session.id,
+    });
 
     await auditRepository.createAuditLog({
       userId: user.id,
@@ -145,25 +145,26 @@ export class AuthService {
     const roles = await userRepository.getUserRoles(user.id);
     const employee = await employeeRepository.findByUserId(user.id);
 
-    const newAccessToken = generateAccessToken({
-      userId: user.id,
-      username: user.username,
-      roles,
-      employeeId: employee?.id,
-      wardId: employee?.ward_id || undefined,
-    });
-
     const { token: newRefreshToken, hash: newRefreshHash } = generateRefreshToken(user.id);
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
     const existingDeviceId = extractDeviceId(session.user_agent) || undefined;
-    await sessionRepository.createSession(
+    const newSession = await sessionRepository.createSession(
       user.id,
       newRefreshHash,
       expiresAt,
       formatSessionUserAgent(userAgent, existingDeviceId),
       ipAddress
     );
+
+    const newAccessToken = generateAccessToken({
+      userId: user.id,
+      username: user.username,
+      roles,
+      employeeId: employee?.id,
+      wardId: employee?.ward_id || undefined,
+      sessionId: newSession.id,
+    });
 
     return {
       accessToken: newAccessToken,

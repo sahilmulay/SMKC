@@ -3,6 +3,7 @@ import { verifyAccessToken, JwtUserPayload } from '../utils/jwt';
 import { userRepository } from '../repositories/userRepository';
 import { employeeRepository } from '../repositories/employeeRepository';
 import { assignmentRepository } from '../repositories/assignmentRepository';
+import { sessionRepository } from '../repositories/sessionRepository';
 import { AppError } from '../utils/errors';
 
 export interface AuthenticatedUser {
@@ -58,6 +59,20 @@ export async function authenticate(
     }
 
     const roles = await userRepository.getUserRoles(user.id);
+
+    // Ensure the session has not been revoked (e.g., via Super Admin force-logout)
+    if (payload.sessionId) {
+      const activeSession = await sessionRepository.findActiveById(payload.sessionId);
+      if (!activeSession) {
+        throw AppError.unauthorized('Session has been revoked. Please sign in again.', 'SESSION_REVOKED');
+      }
+    } else if (!roles.some((r) => ['SUPER_ADMIN', 'ADMIN'].includes(r))) {
+      const activeSessions = await sessionRepository.findActiveByUserId(user.id);
+      if (activeSessions.length === 0) {
+        throw AppError.unauthorized('Session has been revoked. Please sign in again.', 'SESSION_REVOKED');
+      }
+    }
+
     const employee = await employeeRepository.findByUserId(user.id);
 
     req.user = {
