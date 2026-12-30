@@ -92,4 +92,43 @@ describe('Single-Device Login Lock (SUPERVISOR & FIELD_EMPLOYEE)', () => {
       .send({ username: empUser, password: empPass, deviceId: 'emp-phone-2' });
     expect(login2After.status).toBe(200);
   });
+
+  it('allows ADMIN to force-logout a stuck employee/supervisor session so another device can log in', async () => {
+    await db.execute(
+      `UPDATE user_sessions SET revoked_at = $1
+       WHERE user_id IN (SELECT id FROM users WHERE username = $2)
+         AND revoked_at IS NULL`,
+      [new Date().toISOString(), supUser]
+    );
+
+    const loginSup = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ username: supUser, password: supPass, deviceId: 'lost-phone' });
+    expect(loginSup.status).toBe(200);
+    const empId = loginSup.body.data.user.employee.id;
+
+    // Second device blocked
+    const blocked = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ username: supUser, password: supPass, deviceId: 'new-phone' });
+    expect(blocked.status).toBe(409);
+
+    // Admin unlocks device
+    const adminLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ username: 'admin', password: 'Admin@123' });
+    expect(adminLogin.status).toBe(200);
+
+    const unlockRes = await request(app)
+      .post(`/api/v1/employees/${empId}/force-logout`)
+      .set('Authorization', `Bearer ${adminLogin.body.data.accessToken}`);
+    expect(unlockRes.status).toBe(200);
+    expect(unlockRes.body.data.unlocked).toBe(true);
+
+    // Now new device can log in immediately
+    const allowed = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ username: supUser, password: supPass, deviceId: 'new-phone' });
+    expect(allowed.status).toBe(200);
+  });
 });

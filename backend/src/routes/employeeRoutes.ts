@@ -1,5 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { employeeService } from '../services/employeeService';
+import { sessionRepository } from '../repositories/sessionRepository';
+import { auditRepository } from '../repositories/auditRepository';
 import { authenticate, hasFieldAttendanceAccess, requireRoles, resolveSupervisorScope, assertSupervisorEmployeeAccess } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import { createEmployeeSchema, updateEmployeeSchema, transferWardSchema } from '../validators';
@@ -190,6 +192,43 @@ router.get(
         success: true,
         data: history,
         meta: { timestamp: new Date().toISOString(), total: history.length },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /api/v1/employees/:id/force-logout
+ * Revoke all active login sessions for a staff member (unlocks single-device lock)
+ */
+router.post(
+  '/:id/force-logout',
+  requireRoles('SUPER_ADMIN', 'ADMIN'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const employee = await employeeService.getEmployee(req.params.id);
+      if (!employee || !employee.user_id) {
+        throw AppError.notFound('Employee user account not found');
+      }
+
+      await sessionRepository.revokeAllUserSessions(employee.user_id);
+      await auditRepository.createAuditLog({
+        userId: req.user!.id,
+        action: 'FORCE_LOGOUT_DEVICE',
+        entityType: 'USER',
+        entityId: employee.user_id,
+        newValues: { employeeId: req.params.id },
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'],
+      });
+
+      res.status(200).json({
+        success: true,
+        data: { unlocked: true, employeeId: req.params.id },
+        message: 'Active device session cleared. User can now sign in from another device.',
+        meta: { timestamp: new Date().toISOString() },
       });
     } catch (err) {
       next(err);

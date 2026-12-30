@@ -173,7 +173,8 @@ export class AuthService {
     const tokenHash = hashToken(refreshToken);
     const session = await sessionRepository.findActiveByHash(tokenHash);
     if (session) {
-      await sessionRepository.revokeSession(session.id);
+      // Revoke all active sessions for this user so no stale session blocks re-login on another device
+      await sessionRepository.revokeAllUserSessions(session.user_id);
     }
     return { message: 'Successfully logged out' };
   }

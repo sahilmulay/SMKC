@@ -148,7 +148,10 @@ class ApiClient {
 
     const json = await response.json();
     if (!response.ok) {
-      throw new Error(json.error?.message || `API request failed (${response.status})`);
+      const err: any = new Error(json.error?.message || `API request failed (${response.status})`);
+      err.status = response.status;
+      err.code = json.error?.code;
+      throw err;
     }
 
     return json;
@@ -254,6 +257,12 @@ class ApiClient {
     },
     getHistory: async (id: string) => {
       const res = await this.request(`/employees/${id}/assignments`);
+      return res.data;
+    },
+    forceLogout: async (id: string) => {
+      const res = await this.request(`/employees/${id}/force-logout`, {
+        method: 'POST',
+      });
       return res.data;
     },
   };

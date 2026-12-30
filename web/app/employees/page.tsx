@@ -78,6 +78,21 @@ export default function EmployeesPage() {
 
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [unlockNotice, setUnlockNotice] = useState<string | null>(null);
+  const [unlockingId, setUnlockingId] = useState<string | null>(null);
+
+  const handleForceLogout = async (emp: any) => {
+    setUnlockNotice(null);
+    setUnlockingId(emp.id);
+    try {
+      await api.employees.forceLogout(emp.id);
+      setUnlockNotice(`Cleared active device session for ${emp.full_name} (${emp.employee_code}).`);
+    } catch (err: any) {
+      setUnlockNotice(err.message || 'Unable to unlock device session.');
+    } finally {
+      setUnlockingId(null);
+    }
+  };
 
   const fetchData = async () => {
     try {
@@ -256,6 +271,19 @@ export default function EmployeesPage() {
         </div>
       )}
 
+      {unlockNotice && (
+        <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between text-xs text-emerald-900 font-medium">
+          <span>{unlockNotice}</span>
+          <button
+            type="button"
+            onClick={() => setUnlockNotice(null)}
+            className="text-emerald-700 font-bold hover:underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* Employee Table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
         <table className="w-full min-w-[720px] text-left border-collapse text-xs">
@@ -337,6 +365,16 @@ export default function EmployeesPage() {
                         className="px-2.5 py-1 bg-sky-50 hover:bg-sky-100 text-sky-700 rounded border border-sky-200 transition font-medium"
                       >
                         Transfer Ward
+                      </button>
+                    )}
+                    {hasRole('SUPER_ADMIN', 'ADMIN') && (
+                      <button
+                        type="button"
+                        disabled={unlockingId === emp.id}
+                        onClick={() => handleForceLogout(emp)}
+                        className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 rounded border border-amber-200 transition font-medium disabled:opacity-50"
+                      >
+                        {unlockingId === emp.id ? 'Unlocking...' : 'Unlock Device'}
                       </button>
                     )}
                   </td>

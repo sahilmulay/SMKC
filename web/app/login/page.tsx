@@ -1,11 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/authContext';
 import { AppLang, LANGUAGE_LABELS, useLanguage } from '@/lib/i18n';
-import { VoiceGuidanceCard } from '@/components/VoiceGuidanceCard';
 import { Lock, User, Eye, EyeOff, AlertCircle } from 'lucide-react';
 
 export default function LoginPage() {
@@ -18,20 +17,42 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [waitingForLogout, setWaitingForLogout] = useState(false);
+  const [retryCountdown, setRetryCountdown] = useState(15);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const attemptLogin = async () => {
     setError(null);
     setLoading(true);
-
     try {
       await login({ username, password });
+      setWaitingForLogout(false);
       router.push('/dashboard');
     } catch (err: any) {
       setError(err.message || t('errINVALID_CREDENTIALS'));
+      if (err?.status === 409 || err?.code === 'ACTIVE_SESSION_EXISTS') {
+        setWaitingForLogout(true);
+        setRetryCountdown(15);
+      } else {
+        setWaitingForLogout(false);
+      }
     } finally {
       setLoading(false);
     }
+  };
+
+  useEffect(() => {
+    if (!waitingForLogout || loading) return;
+    if (retryCountdown <= 0) {
+      void attemptLogin();
+      return;
+    }
+    const timer = setTimeout(() => setRetryCountdown((c) => c - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [waitingForLogout, retryCountdown, loading]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await attemptLogin();
   };
 
   const handleQuickLogin = (u: string, p: string) => {
@@ -72,12 +93,24 @@ export default function LoginPage() {
           <p className="text-xs text-slate-600">{t('loginSubtitle')}</p>
         </div>
 
-        <VoiceGuidanceCard contextKey="login" />
-
         {error && (
-          <div className="p-3 bg-red-50 border border-red-300 rounded-lg flex items-center gap-2 text-red-800 text-xs font-medium">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{error}</span>
+          <div className="p-3 bg-red-50 border border-red-300 rounded-lg space-y-1.5 text-red-800 text-xs font-medium">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+            {waitingForLogout && (
+              <div className="flex items-center justify-between pt-1 text-[11px] text-red-700">
+                <span>Auto-checking in {retryCountdown}s...</span>
+                <button
+                  type="button"
+                  onClick={() => setWaitingForLogout(false)}
+                  className="font-bold underline hover:text-red-900"
+                >
+                  Stop
+                </button>
+              </div>
+            )}
           </div>
         )}
 
