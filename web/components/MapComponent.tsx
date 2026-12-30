@@ -50,6 +50,7 @@ interface MapProps {
   boundaryStatus?: string;
   staff: StaffPosition[];
   selectedEmpId?: string | null;
+  selectedWardNumber?: number | null;
   selectedTrail?: TrailPoint[];
   focusMode?: 'employee' | 'trail';
   focusNonce?: number;
@@ -62,6 +63,7 @@ export default function MapComponent({
   boundaryStatus = 'DRAFT_POSITION_UNVERIFIED',
   staff,
   selectedEmpId = null,
+  selectedWardNumber = null,
   selectedTrail,
   focusMode = 'employee',
   focusNonce = 0,
@@ -114,20 +116,27 @@ export default function MapComponent({
     trailMarkersRef.current = [];
 
     // 1. Draw Municipal Ward Polygons (each ward in its own color)
+    let selectedWardLayer: L.Layer | null = null;
     if (geoJsonData && geoJsonData.features && geoJsonData.features.length > 0) {
       const geoJsonLayer = L.geoJSON(geoJsonData, {
         style: (feature) => {
           const wardNo = Number(feature?.properties?.ward_no || 1);
           const color = getWardColor(wardNo);
+          const isSelected = selectedWardNumber != null && wardNo === Number(selectedWardNumber);
+          const hasSelection = selectedWardNumber != null;
           return {
-            color,
-            weight: 2,
+            color: isSelected ? '#0f2f4f' : color,
+            weight: isSelected ? 4 : 2,
             fillColor: color,
-            fillOpacity: 0.22,
+            fillOpacity: isSelected ? 0.45 : hasSelection ? 0.08 : 0.22,
           };
         },
         onEachFeature: (feature, layer) => {
           const p = feature.properties || {};
+          const wardNo = Number(p.ward_no || 0);
+          if (selectedWardNumber != null && wardNo === Number(selectedWardNumber)) {
+            selectedWardLayer = layer;
+          }
           const localityText = p.locality
             ? `<p style="margin: 2px 0; color: #1e293b;"><strong>Locality:</strong> ${p.locality}</p>`
             : '';
@@ -158,12 +167,18 @@ export default function MapComponent({
         if (w.boundaryPoints && w.boundaryPoints.length >= 3) {
           const latLngs: L.LatLngExpression[] = w.boundaryPoints.map((p) => [p.lat, p.lng]);
           const wardColor = getWardColor(w.ward_number);
+          const isSelected =
+            selectedWardNumber != null && Number(w.ward_number) === Number(selectedWardNumber);
+          const hasSelection = selectedWardNumber != null;
           const polygon = L.polygon(latLngs, {
-            color: wardColor,
-            weight: 2,
+            color: isSelected ? '#0f2f4f' : wardColor,
+            weight: isSelected ? 4 : 2,
             fillColor: wardColor,
-            fillOpacity: 0.22,
+            fillOpacity: isSelected ? 0.45 : hasSelection ? 0.08 : 0.22,
           });
+          if (isSelected) {
+            selectedWardLayer = polygon;
+          }
 
           polygon.bindPopup(`
             <div style="font-family: sans-serif; font-size: 12px;">
@@ -326,7 +341,17 @@ export default function MapComponent({
       layerGroup.addLayer(marker);
       markersByEmployeeRef.current.set(s.employee_id, marker);
     });
-  }, [wards, geoJsonData, boundaryStatus, staff, selectedEmpId, selectedTrail, onSelectEmployee]);
+
+    if (selectedWardLayer && mapInstanceRef.current && typeof (selectedWardLayer as any).getBounds === 'function') {
+      const bounds = (selectedWardLayer as any).getBounds();
+      if (bounds?.isValid?.()) {
+        mapInstanceRef.current.fitBounds(bounds, { padding: [36, 36], maxZoom: 15, animate: true });
+      }
+      if (typeof (selectedWardLayer as any).openPopup === 'function') {
+        (selectedWardLayer as any).openPopup();
+      }
+    }
+  }, [wards, geoJsonData, boundaryStatus, staff, selectedEmpId, selectedWardNumber, selectedTrail, onSelectEmployee]);
 
   // Auto-zoom & pan ONLY when an employee or Replay Movement Trail is explicitly clicked
   useEffect(() => {

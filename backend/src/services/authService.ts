@@ -42,9 +42,11 @@ export class AuthService {
     const roles = await userRepository.getUserRoles(user.id);
     const employee = await employeeRepository.findByUserId(user.id);
 
-    // Enforce single active device login for supervisors and field employees
+    // Enforce single active device login for superadmin, supervisors, and field employees
     const requiresSingleDevice =
-      roles.includes('SUPERVISOR') || roles.includes('FIELD_EMPLOYEE');
+      roles.includes('SUPER_ADMIN') ||
+      roles.includes('SUPERVISOR') ||
+      roles.includes('FIELD_EMPLOYEE');
     if (requiresSingleDevice) {
       const activeSessions = await sessionRepository.findActiveByUserId(user.id);
       const incomingDevice = credentials.deviceId || null;

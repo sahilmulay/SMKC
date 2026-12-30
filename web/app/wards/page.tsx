@@ -29,6 +29,7 @@ export default function WardsPage() {
   // Immutable Geometry Inspection Modal
   const [showBoundaryModal, setShowBoundaryModal] = useState(false);
   const [selectedWard, setSelectedWard] = useState<any | null>(null);
+  const [highlightedWardNumber, setHighlightedWardNumber] = useState<number | null>(null);
   const [boundaryJsonInput, setBoundaryJsonInput] = useState('');
   const [loadingGeometry, setLoadingGeometry] = useState(false);
 
@@ -130,9 +131,20 @@ export default function WardsPage() {
       {/* 20-Ward GeoJSON Map Preview */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-bold text-slate-800">
-            Official 20-Ward Spatial Layer ({geoJsonData?.features?.length || wards.length} Features)
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="font-bold text-slate-800">
+              Official 20-Ward Spatial Layer ({geoJsonData?.features?.length || wards.length} Features)
+            </span>
+            {highlightedWardNumber != null && (
+              <button
+                type="button"
+                onClick={() => setHighlightedWardNumber(null)}
+                className="px-2 py-0.5 rounded bg-[#eef3f8] text-[#0f2f4f] font-semibold hover:bg-[#dce7f3]"
+              >
+                Ward {highlightedWardNumber} Highlighted ✕
+              </button>
+            )}
+          </div>
           <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold text-[11px]">
             Status: {boundaryStatus}
           </span>
@@ -142,6 +154,7 @@ export default function WardsPage() {
             wards={wards}
             geoJsonData={geoJsonData}
             boundaryStatus={boundaryStatus}
+            selectedWardNumber={highlightedWardNumber}
             staff={[]}
           />
         </div>
@@ -154,10 +167,17 @@ export default function WardsPage() {
         ) : wards.length === 0 ? (
           <div className="col-span-full py-12 text-center text-slate-400 text-xs">No municipal wards found.</div>
         ) : (
-          wards.map((ward) => (
+          wards.map((ward) => {
+            const isHighlighted = highlightedWardNumber === Number(ward.ward_number);
+            return (
             <div
               key={ward.id}
-              className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-3 flex flex-col justify-between hover:border-sky-300 transition"
+              onClick={() => setHighlightedWardNumber(Number(ward.ward_number))}
+              className={`bg-white rounded-xl border shadow-sm p-5 space-y-3 flex flex-col justify-between cursor-pointer transition ${
+                isHighlighted
+                  ? 'border-[#0f2f4f] ring-2 ring-[#0f2f4f]/20 bg-[#f5f8fc]'
+                  : 'border-slate-200 hover:border-sky-300'
+              }`}
             >
               <div>
                 <div className="flex items-center justify-between mb-2">
@@ -178,7 +198,10 @@ export default function WardsPage() {
 
               <div className="pt-2">
                 <button
-                  onClick={() => handleOpenBoundaryModal(ward)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleOpenBoundaryModal(ward);
+                  }}
                   className="w-full py-1.5 bg-slate-50 hover:bg-slate-100 text-sky-700 font-semibold border border-slate-200 rounded text-xs flex items-center justify-center gap-1.5 transition"
                 >
                   <Lock className="w-3.5 h-3.5 text-amber-600" />
@@ -186,7 +209,8 @@ export default function WardsPage() {
                 </button>
               </div>
             </div>
-          ))
+            );
+          })
         )}
       </div>
 

@@ -27,8 +27,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   const isRoleBlockedRoute =
     (isRestrictedSupervisor &&
       (pathname.startsWith('/wards') || pathname.startsWith('/departments'))) ||
-    (isSuperAdmin &&
-      (pathname.startsWith('/work-photos') || pathname.startsWith('/geofence-events')));
+    (isSuperAdmin && pathname.startsWith('/work-photos'));
 
   useEffect(() => {
     if (!loading && !isPublicRoute && !user) {
