@@ -1,14 +1,27 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+
+const WARD_COLORS = [
+  '#ef4444', '#f97316', '#f59e0b', '#84cc16', '#10b981',
+  '#14b8a6', '#06b6d4', '#0ea5e9', '#3b82f6', '#6366f1',
+  '#8b5cf6', '#a855f7', '#d946ef', '#ec4899', '#f43f5e',
+  '#b45309', '#15803d', '#0f766e', '#1d4ed8', '#7e22ce',
+];
+
+function getWardColor(wardNo: number): string {
+  const idx = Math.abs((Number(wardNo) || 1) - 1) % WARD_COLORS.length;
+  return WARD_COLORS[idx];
+}
 
 export interface StaffPosition {
   employee_id: string;
   employee_code: string;
   employee_name: string;
   designation: string;
+  role_name?: string;
   department_name: string;
   ward_number: number;
   ward_name: string;
@@ -59,6 +72,23 @@ export default function MapComponent({
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
   const markersByEmployeeRef = useRef<Map<string, L.Marker>>(new Map());
   const trailMarkersRef = useRef<L.CircleMarker[]>([]);
+  const lastHandledFocusNonceRef = useRef<number>(0);
+  const [showWardIndex, setShowWardIndex] = useState<boolean>(true);
+
+  const wardLegendItems = useMemo(() => {
+    if (geoJsonData?.features?.length) {
+      return geoJsonData.features
+        .map((f: any) => ({
+          wardNo: Number(f?.properties?.ward_no || 0),
+          wardName: String(f?.properties?.ward_name || ''),
+        }))
+        .filter((w: { wardNo: number }) => w.wardNo > 0)
+        .sort((a: { wardNo: number }, b: { wardNo: number }) => a.wardNo - b.wardNo);
+    }
+    return (wards || [])
+      .map((w) => ({ wardNo: Number(w.ward_number), wardName: w.name }))
+      .sort((a, b) => a.wardNo - b.wardNo);
+  }, [geoJsonData, wards]);
 
   useEffect(() => {
     if (!mapContainerRef.current) return;
@@ -83,15 +113,19 @@ export default function MapComponent({
     markersByEmployeeRef.current.clear();
     trailMarkersRef.current = [];
 
-    // 1. Draw Municipal Ward Polygons
+    // 1. Draw Municipal Ward Polygons (each ward in its own color)
     if (geoJsonData && geoJsonData.features && geoJsonData.features.length > 0) {
       const geoJsonLayer = L.geoJSON(geoJsonData, {
-        style: () => ({
-          color: '#0284c7',
-          weight: 2,
-          fillColor: '#38bdf8',
-          fillOpacity: 0.15,
-        }),
+        style: (feature) => {
+          const wardNo = Number(feature?.properties?.ward_no || 1);
+          const color = getWardColor(wardNo);
+          return {
+            color,
+            weight: 2,
+            fillColor: color,
+            fillOpacity: 0.22,
+          };
+        },
         onEachFeature: (feature, layer) => {
           const p = feature.properties || {};
           const localityText = p.locality
@@ -123,11 +157,12 @@ export default function MapComponent({
       wards.forEach((w) => {
         if (w.boundaryPoints && w.boundaryPoints.length >= 3) {
           const latLngs: L.LatLngExpression[] = w.boundaryPoints.map((p) => [p.lat, p.lng]);
+          const wardColor = getWardColor(w.ward_number);
           const polygon = L.polygon(latLngs, {
-            color: '#0284c7',
+            color: wardColor,
             weight: 2,
-            fillColor: '#38bdf8',
-            fillOpacity: 0.15,
+            fillColor: wardColor,
+            fillOpacity: 0.22,
           });
 
           polygon.bindPopup(`
@@ -215,50 +250,56 @@ export default function MapComponent({
       if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return;
 
       const isSelected = selectedEmpId === s.employee_id;
-      const isInside = s.geofence_status === 'INSIDE_WARD';
-      const markerColor = isInside
-        ? '#10b981'
-        : s.geofence_status === 'BOUNDARY_PENDING_VERIFICATION'
-        ? '#1d4ed8'
-        : '#ef4444';
+      const isSupervisor =
+        s.role_name === 'SUPERVISOR' ||
+        (s.employee_code || '').includes('-SUP-') ||
+        /supervisor/i.test(s.designation || '');
+      const roleLetter = isSupervisor ? 'S' : 'E';
+      const markerColor = isSupervisor ? '#7c3aed' : '#15803d';
 
       const customIcon = L.divIcon({
         className: 'custom-div-icon',
         html: `
           <div style="
             background-color: ${markerColor};
-            width: ${isSelected ? 34 : 28}px;
-            height: ${isSelected ? 34 : 28}px;
+            width: ${isSelected ? 36 : 30}px;
+            height: ${isSelected ? 36 : 30}px;
             border-radius: 50%;
             border: 3px solid ${isSelected ? '#f59e0b' : 'white'};
-            box-shadow: ${isSelected ? '0 0 0 4px rgba(29, 78, 216, 0.28), 0 3px 8px rgba(0,0,0,0.45)' : '0 2px 5px rgba(0,0,0,0.4)'};
+            box-shadow: ${isSelected ? '0 0 0 4px rgba(245, 158, 11, 0.35), 0 3px 8px rgba(0,0,0,0.45)' : '0 2px 5px rgba(0,0,0,0.4)'};
             display: flex;
             align-items: center;
             justify-content: center;
             color: white;
-            font-weight: bold;
-            font-size: ${isSelected ? 12 : 10}px;
+            font-weight: 800;
+            font-size: ${isSelected ? 14 : 12}px;
           ">
-            ${s.employee_name.charAt(0)}
+            ${roleLetter}
           </div>
         `,
-        iconSize: isSelected ? [34, 34] : [28, 28],
-        iconAnchor: isSelected ? [17, 17] : [14, 14],
+        iconSize: isSelected ? [36, 36] : [30, 30],
+        iconAnchor: isSelected ? [18, 18] : [15, 15],
       });
 
       const marker = L.marker([lat, lng], {
         icon: customIcon,
-        zIndexOffset: isSelected ? 1000 : 0,
+        zIndexOffset: isSelected ? 1000 : isSupervisor ? 500 : 100,
+      });
+
+      marker.bindTooltip(`${roleLetter}: ${s.employee_name}`, {
+        permanent: false,
+        direction: 'top',
+        offset: [0, -14],
       });
 
       const popupContent = `
         <div style="font-family: sans-serif; min-width: 185px; font-size: 12px;">
           <h4 style="margin: 0 0 4px 0; font-size: 14px; font-weight: bold; color: #111827;">${s.employee_name}</h4>
-          <p style="margin: 0; color: #6b7280; font-size: 11px;">${s.employee_code} • ${s.designation}</p>
+          <p style="margin: 0; color: #6b7280; font-size: 11px;">${isSupervisor ? 'Supervisor (S)' : 'Field Employee (E)'} • ${s.employee_code}</p>
           <hr style="margin: 6px 0; border: none; border-top: 1px solid #e5e7eb;" />
           <p style="margin: 2px 0;"><strong>Ward:</strong> Ward ${s.ward_number} (${s.ward_name})</p>
           <p style="margin: 2px 0;"><strong>GPS:</strong> ${lat.toFixed(6)}, ${lng.toFixed(6)}</p>
-          <p style="margin: 2px 0;"><strong>Status:</strong> <span style="font-weight: bold; color: ${markerColor};">${s.geofence_status}</span></p>
+          <p style="margin: 2px 0;"><strong>Status:</strong> <span style="font-weight: bold; color: ${markerColor};">ACTIVE (${s.geofence_status})</span></p>
           <p style="margin: 2px 0;"><strong>Accuracy:</strong> &plusmn;${s.accuracy}m</p>
           <p style="margin: 2px 0; color: #64748b; font-size: 10px;">Last seen: ${new Date(s.last_updated).toLocaleTimeString()}</p>
         </div>
@@ -274,10 +315,12 @@ export default function MapComponent({
     });
   }, [wards, geoJsonData, boundaryStatus, staff, selectedEmpId, selectedTrail, onSelectEmployee]);
 
-  // Auto-zoom & pan whenever an employee or Replay Movement Trail is clicked
+  // Auto-zoom & pan ONLY when an employee or Replay Movement Trail is explicitly clicked
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !selectedEmpId || focusNonce === 0) return;
+    if (focusNonce === lastHandledFocusNonceRef.current) return;
+    lastHandledFocusNonceRef.current = focusNonce;
 
     const validTrail = (selectedTrail || []).filter(
       (p) => Number.isFinite(Number(p.latitude)) && Number.isFinite(Number(p.longitude))
@@ -348,6 +391,52 @@ export default function MapComponent({
             <div className="text-xs font-semibold">
               Official SMKC Verified Boundary (Active)
             </div>
+          </div>
+        )}
+      </div>
+      {/* Overlay Legend: Role Markers + Ward Color Index */}
+      <div className="absolute bottom-3 left-3 z-[1000] max-w-xs sm:max-w-sm bg-white/95 backdrop-blur-sm rounded-lg shadow-lg border border-slate-300 p-2.5 text-[11px] text-slate-800">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              <span className="w-4 h-4 rounded-full bg-violet-600 text-white text-[10px] font-bold inline-flex items-center justify-center">
+                S
+              </span>
+              Supervisor
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              <span className="w-4 h-4 rounded-full bg-emerald-700 text-white text-[10px] font-bold inline-flex items-center justify-center">
+                E
+              </span>
+              Employee
+            </span>
+          </div>
+          {wardLegendItems.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowWardIndex((v) => !v)}
+              className="text-[10px] font-bold text-blue-700 hover:underline"
+            >
+              {showWardIndex ? 'Hide Wards' : 'Ward Index'}
+            </button>
+          )}
+        </div>
+
+        {showWardIndex && wardLegendItems.length > 0 && (
+          <div className="mt-2 pt-2 border-t border-slate-200 grid grid-cols-4 sm:grid-cols-5 gap-1 max-h-24 overflow-y-auto">
+            {wardLegendItems.map((w: { wardNo: number; wardName: string }) => (
+              <div
+                key={w.wardNo}
+                title={`Ward ${w.wardNo}: ${w.wardName}`}
+                className="flex items-center gap-1 truncate"
+              >
+                <span
+                  className="w-2.5 h-2.5 rounded-sm shrink-0 border border-black/20"
+                  style={{ backgroundColor: getWardColor(w.wardNo) }}
+                />
+                <span className="text-[10px] font-medium truncate">W{w.wardNo}</span>
+              </div>
+            ))}
           </div>
         )}
       </div>

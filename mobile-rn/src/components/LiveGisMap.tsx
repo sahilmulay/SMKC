@@ -9,6 +9,8 @@ export interface LiveStaffMarker {
   employee_id: string;
   employee_code?: string;
   employee_name: string;
+  designation?: string;
+  role_name?: string;
   ward_number?: number | string;
   latitude: number;
   longitude: number;
@@ -50,14 +52,17 @@ const LEAFLET_HTML = `<!DOCTYPE html>
       display: flex;
       align-items: center;
       justify-content: center;
-      font: 700 11px/1 system-ui, sans-serif;
+      font: 800 12px/1 system-ui, sans-serif;
       box-shadow: 0 2px 6px rgba(0,0,0,0.3);
     }
+    .emp-pin.sup {
+      background: #7C3AED;
+    }
     .emp-pin.selected {
-      background: #1D4ED8;
+      border-color: #F59E0B;
       width: 34px;
       height: 34px;
-      font-size: 12px;
+      font-size: 13px;
       border-width: 3px;
     }
   </style>
@@ -75,11 +80,16 @@ const LEAFLET_HTML = `<!DOCTYPE html>
     var markerLayer = L.layerGroup().addTo(map);
     var trailLayer = L.layerGroup().addTo(map);
     var hasFitted = false;
-
-    function initials(name) {
-      var parts = String(name || 'E').trim().split(/\\s+/);
-      if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-      return String(name || 'E').slice(0, 2).toUpperCase();
+    var lastSelectedId = null;
+    var WARD_COLORS = [
+      '#ef4444','#f97316','#f59e0b','#84cc16','#10b981',
+      '#14b8a6','#06b6d4','#0ea5e9','#3b82f6','#6366f1',
+      '#8b5cf6','#a855f7','#d946ef','#ec4899','#f43f5e',
+      '#b45309','#15803d','#0f766e','#1d4ed8','#7e22ce'
+    ];
+    function wardColor(wNo) {
+      var idx = Math.abs((Number(wNo) || 1) - 1) % WARD_COLORS.length;
+      return WARD_COLORS[idx];
     }
 
     window.renderMapState = function(payload) {
@@ -88,13 +98,14 @@ const LEAFLET_HTML = `<!DOCTYPE html>
           wardLayer = L.geoJSON(payload.geoJson, {
             style: function(feature) {
               var wNo = feature && feature.properties && feature.properties.ward_no;
+              var color = wardColor(wNo);
               var isAssigned = payload.assignedWard && String(wNo) === String(payload.assignedWard);
               return {
-                color: isAssigned ? '#1D4ED8' : '#64748B',
-                weight: isAssigned ? 2.5 : 1,
-                dashArray: '5, 5',
-                fillColor: isAssigned ? '#3B82F6' : '#94A3B8',
-                fillOpacity: isAssigned ? 0.14 : 0.04
+                color: color,
+                weight: isAssigned ? 3 : 1.5,
+                dashArray: isAssigned ? null : '4, 4',
+                fillColor: color,
+                fillOpacity: isAssigned ? 0.25 : 0.14
               };
             }
           }).addTo(map);
@@ -109,9 +120,11 @@ const LEAFLET_HTML = `<!DOCTYPE html>
         (payload.staff || []).forEach(function(emp) {
           if (typeof emp.latitude !== 'number' || typeof emp.longitude !== 'number') return;
           var isSelected = payload.selectedEmployeeId === emp.employee_id;
+          var isSup = emp.role_name === 'SUPERVISOR' || String(emp.employee_code || '').indexOf('-SUP-') !== -1 || /supervisor/i.test(emp.designation || '');
+          var letter = isSup ? 'S' : 'E';
           var icon = L.divIcon({
             className: '',
-            html: '<div class="emp-pin ' + (isSelected ? 'selected' : '') + '">' + initials(emp.employee_name) + '</div>',
+            html: '<div class="emp-pin ' + (isSup ? 'sup ' : '') + (isSelected ? 'selected' : '') + '">' + letter + '</div>',
             iconSize: isSelected ? [34, 34] : [28, 28],
             iconAnchor: isSelected ? [17, 17] : [14, 14]
           });
@@ -119,7 +132,7 @@ const LEAFLET_HTML = `<!DOCTYPE html>
           var timeStr = emp.last_updated ? new Date(emp.last_updated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-';
           var accStr = typeof emp.accuracy === 'number' ? Math.round(emp.accuracy) + 'm' : '-';
           m.bindPopup(
-            '<b>' + emp.employee_name + '</b><br/>' +
+            '<b>' + emp.employee_name + ' (' + letter + ')</b><br/>' +
             (emp.employee_code || '') + ' • Ward ' + (emp.ward_number || '-') + '<br/>' +
             'Accuracy: ±' + accStr + '<br/>Updated: ' + timeStr
           );
@@ -130,12 +143,14 @@ const LEAFLET_HTML = `<!DOCTYPE html>
           });
           m.addTo(markerLayer);
           bounds.push([emp.latitude, emp.longitude]);
-          if (isSelected) {
+          if (isSelected && lastSelectedId !== emp.employee_id) {
             map.setView([emp.latitude, emp.longitude], Math.max(map.getZoom(), 16));
             m.openPopup();
+            lastSelectedId = emp.employee_id;
             hasFitted = true;
           }
         });
+        if (!payload.selectedEmployeeId) { lastSelectedId = null; }
 
         trailLayer.clearLayers();
         if (payload.trail && payload.trail.length > 1) {

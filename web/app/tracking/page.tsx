@@ -345,22 +345,36 @@ export default function TrackingPage() {
           <div className="border-t pt-3">
             <h4 className="text-[11px] font-bold uppercase text-slate-400 mb-2">Active Personnel ({filteredStaff.length})</h4>
             <div className="max-h-48 overflow-y-auto space-y-1 divide-y divide-slate-100">
-              {filteredStaff.map((s) => (
-                <button
-                  key={s.employee_id}
-                  onClick={() => handleSelectEmployee(s.employee_id)}
-                  className={`w-full text-left py-1.5 px-2 rounded text-xs flex items-center justify-between hover:bg-slate-50 transition ${
-                    selectedEmpId === s.employee_id ? 'bg-sky-50 font-semibold' : ''
-                  }`}
-                >
-                  <span className="truncate max-w-[130px]">{s.employee_name}</span>
-                  <span
-                    className={`w-2 h-2 rounded-full ${
-                      s.geofence_status === 'INSIDE_WARD' ? 'bg-emerald-500' : 'bg-rose-500'
+              {filteredStaff.map((s) => {
+                const isSup =
+                  s.role_name === 'SUPERVISOR' ||
+                  (s.employee_code || '').includes('-SUP-') ||
+                  /supervisor/i.test(s.designation || '');
+                return (
+                  <button
+                    key={s.employee_id}
+                    onClick={() => handleSelectEmployee(s.employee_id)}
+                    className={`w-full text-left py-1.5 px-2 rounded text-xs flex items-center justify-between hover:bg-slate-50 transition ${
+                      selectedEmpId === s.employee_id ? 'bg-sky-50 font-semibold' : ''
                     }`}
-                  />
-                </button>
-              ))}
+                  >
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={`w-4 h-4 rounded-full text-white text-[9px] font-bold inline-flex items-center justify-center shrink-0 ${
+                          isSup ? 'bg-violet-600' : 'bg-emerald-700'
+                        }`}
+                      >
+                        {isSup ? 'S' : 'E'}
+                      </span>
+                      <span className="truncate max-w-[125px]">{s.employee_name}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 shrink-0">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                      Active
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>

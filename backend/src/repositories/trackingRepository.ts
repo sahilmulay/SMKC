@@ -46,6 +46,7 @@ export interface LiveTrackingStatus {
   employee_code: string;
   employee_name: string;
   designation: string;
+  role_name?: string;
   department_name: string;
   ward_id: string;
   ward_number: number;
@@ -222,6 +223,13 @@ export class TrackingRepository {
         e.employee_code,
         (e.first_name || ' ' || e.last_name) AS employee_name,
         e.designation,
+        (
+          SELECT r.name
+          FROM user_roles ur
+          JOIN roles r ON ur.role_id = r.id
+          WHERE ur.user_id = e.user_id
+          LIMIT 1
+        ) AS role_name,
         d.name AS department_name,
         w.id AS ward_id,
         w.ward_number,
@@ -249,6 +257,7 @@ export class TrackingRepository {
         LIMIT 1
       )
       WHERE ts.status = 'ACTIVE'
+        AND a.check_out_time IS NULL
     `;
     const params: any[] = [];
     let pIdx = 1;
