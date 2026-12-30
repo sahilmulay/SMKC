@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { t } from '../i18n/translations';
 import { Colors, Radius } from '../theme/tokens';
@@ -15,6 +15,11 @@ export function AppHeader({ title, subtitle, onRefresh }: Props) {
 
   return (
     <View style={styles.container}>
+      <Image
+        source={require('../../assets/smkc-logo.png')}
+        style={styles.logo}
+        resizeMode="contain"
+      />
       <View style={styles.titleWrap}>
         <Text style={styles.title} numberOfLines={1}>
           {title || t(language, 'appTitle')}
@@ -54,6 +59,11 @@ const styles = StyleSheet.create({
   },
   titleWrap: {
     flex: 1,
+  },
+  logo: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
   },
   title: {
     fontSize: 17,

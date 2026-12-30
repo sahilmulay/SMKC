@@ -3,27 +3,18 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
 import { AppHeader } from '../components/AppHeader';
-import { NextStepGuidanceCard } from '../components/NextStepGuidanceCard';
 import {
   InitialsAvatar,
   SegmentedControl,
   StatusBadge,
   SurfaceCard,
 } from '../components/UiPrimitives';
-import { evaluateGuidance } from '../guidance/guidanceEngine';
 import { AppLang, LANGUAGE_LABELS, t } from '../i18n/translations';
 import { Colors, Radius } from '../theme/tokens';
 
 export function NonFieldRoleScreen() {
   const { user, language, setLanguage, logout } = useApp();
   const fullName = user?.fullName || user?.username || 'User';
-
-  const decision = evaluateGuidance({
-    userId: user?.id,
-    userRole: 'nonFieldRole',
-    language,
-    screen: 'nonFieldRole',
-  });
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -53,10 +44,6 @@ export function NonFieldRoleScreen() {
             <Text style={styles.infoText}>{t(language, 'nonFieldBanner')}</Text>
           </View>
         </SurfaceCard>
-
-        <View style={{ marginTop: 14 }}>
-          <NextStepGuidanceCard decision={decision} showMuteControl={false} />
-        </View>
 
         <TouchableOpacity activeOpacity={0.8} onPress={logout} style={styles.logoutBtn}>
           <Text style={styles.logoutText}>{t(language, 'logoutBtn')}</Text>

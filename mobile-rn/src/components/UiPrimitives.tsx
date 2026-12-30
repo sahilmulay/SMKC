@@ -219,7 +219,7 @@ export function NavIcon({
   kind,
   active,
 }: {
-  kind: 'dashboard' | 'team' | 'profile';
+  kind: 'dashboard' | 'map' | 'team' | 'profile';
   active: boolean;
 }) {
   const color = active ? Colors.primary : Colors.textMuted;
@@ -234,6 +234,34 @@ export function NavIcon({
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           <View style={[styles.gridBox, { borderColor: color }]} />
           <View style={[styles.gridBox, { borderColor: color, backgroundColor: active ? color : 'transparent' }]} />
+        </View>
+      </View>
+    );
+  }
+
+  if (kind === 'map') {
+    return (
+      <View style={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }}>
+        <View
+          style={{
+            width: 14,
+            height: 14,
+            borderRadius: 7,
+            borderWidth: 2,
+            borderColor: color,
+            backgroundColor: active ? color : 'transparent',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <View
+            style={{
+              width: 4,
+              height: 4,
+              borderRadius: 2,
+              backgroundColor: active ? '#FFFFFF' : color,
+            }}
+          />
         </View>
       </View>
     );
@@ -305,7 +333,7 @@ export function NavIcon({
 export interface BottomTabItem<T extends string> {
   key: T;
   label: string;
-  icon: 'dashboard' | 'team' | 'profile';
+  icon: 'dashboard' | 'map' | 'team' | 'profile';
 }
 
 export function BottomTabBar<T extends string>({

@@ -164,7 +164,7 @@ export default function DashboardOverviewPage() {
         <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <img
-              src="/images/smkc-logo.jpg"
+              src="/smkc-logo.png"
               alt="Sangli Miraj Kupwad Municipal Corporation"
               className="w-11 h-11 rounded-full object-contain bg-white border border-slate-200 p-0.5 shrink-0"
             />

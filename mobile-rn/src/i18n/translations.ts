@@ -128,6 +128,10 @@ const STRINGS: Record<AppLang, Record<string, string>> = {
     syncNowBtn: 'Sync Now',
     allSyncedText: 'All locations synced',
     pendingPointsText: 'Pending offline points:',
+    navLiveMap: 'Live GIS',
+    mapAutoRefresh: 'Live GIS map • Auto-refreshes every 30s',
+    viewTrailBtn: 'Trail',
+    lastSeenLabel: 'Updated',
   },
   mr: {
     appTitle: 'SMKC जिओप्रेझेन्स',
@@ -250,6 +254,10 @@ const STRINGS: Record<AppLang, Record<string, string>> = {
     syncNowBtn: 'आता सिंक करा',
     allSyncedText: 'सर्व लोकेशन सिंक झाले आहेत',
     pendingPointsText: 'प्रलंबित ऑफलाइन नोंदी:',
+    navLiveMap: 'लाइव्ह नकाशा',
+    mapAutoRefresh: 'लाइव्ह GIS नकाशा • दर ३० सेकंदांनी अपडेट',
+    viewTrailBtn: 'मार्ग',
+    lastSeenLabel: 'अपडेट',
   },
   kn: {
     appTitle: 'SMKC ಜಿಯೋಪ್ರೆಸೆನ್ಸ್',
@@ -372,6 +380,10 @@ const STRINGS: Record<AppLang, Record<string, string>> = {
     syncNowBtn: 'ಈಗ ಸಿಂಕ್ ಮಾಡಿ',
     allSyncedText: 'ಎಲ್ಲಾ ಸ್ಥಳಗಳು ಸಿಂಕ್ ಆಗಿವೆ',
     pendingPointsText: 'ಬಾಕಿ ಇರುವ ಆಫ್‌ಲೈನ್ ಪಾಯಿಂಟ್‌ಗಳು:',
+    navLiveMap: 'ಲೈವ್ ನಕ್ಷೆ',
+    mapAutoRefresh: 'ಲೈವ್ GIS ನಕ್ಷೆ • ಪ್ರತಿ 30 ಸೆಕೆಂಡ್‌ಗೆ ಅಪ್‌ಡೇಟ್',
+    viewTrailBtn: 'ಮಾರ್ಗ',
+    lastSeenLabel: 'ನವೀಕರಿಸಲಾಗಿದೆ',
   },
 };
 

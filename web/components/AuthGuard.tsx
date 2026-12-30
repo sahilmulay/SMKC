@@ -15,7 +15,11 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
 
-  const isPublicRoute = pathname === '/login' || pathname === '/' || pathname === '/feedback';
+  const isPublicRoute =
+    pathname === '/login' ||
+    pathname === '/' ||
+    pathname === '/feedback' ||
+    pathname === '/availability';
   const isSuperAdmin = hasRole('SUPER_ADMIN', 'ADMIN');
   const isRestrictedSupervisor =
     hasRole('SUPERVISOR') &&

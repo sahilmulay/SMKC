@@ -148,7 +148,10 @@ class ApiClient {
 
     const json = await response.json();
     if (!response.ok) {
-      throw new Error(json.error?.message || `API request failed (${response.status})`);
+      const err: any = new Error(json.error?.message || `API request failed (${response.status})`);
+      err.status = response.status;
+      err.code = json.error?.code;
+      throw err;
     }
 
     return json;
@@ -179,11 +182,22 @@ class ApiClient {
   // --- Auth APIs ---
   auth = {
     login: async (credentials: { username: string; password: string }) => {
+      let deviceId: string | undefined;
+      if (typeof window !== 'undefined') {
+        deviceId = localStorage.getItem('smkc_web_device_id') || undefined;
+        if (!deviceId) {
+          deviceId =
+            typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+              ? `web-${crypto.randomUUID()}`
+              : `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+          localStorage.setItem('smkc_web_device_id', deviceId);
+        }
+      }
       const res = await this.request<{ accessToken: string; refreshToken: string; user: any }>(
         '/auth/login',
         {
           method: 'POST',
-          body: JSON.stringify(credentials),
+          body: JSON.stringify({ ...credentials, deviceId }),
         }
       );
       this.setTokens(res.data.accessToken, res.data.refreshToken);
@@ -243,6 +257,12 @@ class ApiClient {
     },
     getHistory: async (id: string) => {
       const res = await this.request(`/employees/${id}/assignments`);
+      return res.data;
+    },
+    forceLogout: async (id: string) => {
+      const res = await this.request(`/employees/${id}/force-logout`, {
+        method: 'POST',
+      });
       return res.data;
     },
   };
@@ -501,6 +521,22 @@ class ApiClient {
       const query = new URLSearchParams(cleanParams(params)).toString();
       const res = await this.request(`/audit-logs${query ? `?${query}` : ''}`);
       return res.data;
+    },
+  };
+
+  // --- Controlled Public Service Availability ---
+  public = {
+    getServiceAvailability: async (departmentId?: string) => {
+      const query = new URLSearchParams(cleanParams({ departmentId })).toString();
+      const res = await fetch(
+        `${API_BASE_URL}/public/service-availability${query ? `?${query}` : ''}`,
+        { cache: 'no-store' }
+      );
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error?.message || 'Unable to load public service availability');
+      }
+      return json.data;
     },
   };
 }

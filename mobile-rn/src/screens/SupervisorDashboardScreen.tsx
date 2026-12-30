@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
+  Linking,
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TouchableOpacity,
   View,
@@ -13,7 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
 import { apiClient } from '../api/client';
 import { AppHeader } from '../components/AppHeader';
-import { NextStepGuidanceCard } from '../components/NextStepGuidanceCard';
+import { LiveGisMap, LiveStaffMarker, TrailPoint } from '../components/LiveGisMap';
 import {
   BottomTabBar,
   InitialsAvatar,
@@ -24,21 +24,19 @@ import {
   StatusBadge,
   SurfaceCard,
 } from '../components/UiPrimitives';
-import { evaluateGuidance } from '../guidance/guidanceEngine';
 import { AppLang, LANGUAGE_LABELS, t } from '../i18n/translations';
 import { Colors, Radius } from '../theme/tokens';
 import { CameraCaptureScreen } from './CameraCaptureScreen';
 
-type SupTab = 'dashboard' | 'team' | 'profile';
+type SupTab = 'dashboard' | 'map' | 'team' | 'profile';
 type TeamFilter = 'onDuty' | 'all';
+type MapRoleFilter = 'all' | 'supervisor' | 'employee';
 
 export function SupervisorDashboardScreen() {
   const {
     user,
     language,
     setLanguage,
-    isMuted,
-    toggleMute,
     serverUrl,
     attendance,
     refreshAttendance,
@@ -47,33 +45,64 @@ export function SupervisorDashboardScreen() {
 
   const [activeTab, setActiveTab] = useState<SupTab>('dashboard');
   const [teamFilter, setTeamFilter] = useState<TeamFilter>('onDuty');
+  const [mapRoleFilter, setMapRoleFilter] = useState<MapRoleFilter>('all');
   const [cameraMode, setCameraMode] = useState<'none' | 'checkin' | 'checkout'>('none');
   const [employees, setEmployees] = useState<Record<string, unknown>[]>([]);
   const [liveStaff, setLiveStaff] = useState<Record<string, unknown>[]>([]);
+  const [geoJson, setGeoJson] = useState<Record<string, unknown> | null>(null);
+  const [selectedEmpId, setSelectedEmpId] = useState<string | null>(null);
+  const [selectedTrail, setSelectedTrail] = useState<TrailPoint[]>([]);
   const [loadingWard, setLoadingWard] = useState(false);
 
   const loadWardData = useCallback(async () => {
     setLoadingWard(true);
     try {
-      const [emps, live] = await Promise.all([
+      const [emps, live, wardsGeo] = await Promise.all([
         apiClient.getWardEmployees(),
         apiClient.getLiveTracking(),
+        geoJson ? Promise.resolve(geoJson) : apiClient.getWardGeoJson().catch(() => null),
       ]);
       const selfId = user?.employee?.id;
       setEmployees(emps.filter((e) => !selfId || String(e.id) !== selfId));
       setLiveStaff(live.filter((e) => !selfId || String(e.employee_id) !== selfId));
+      if (wardsGeo && !geoJson) setGeoJson(wardsGeo);
     } catch {
       // handled gracefully
     } finally {
       setLoadingWard(false);
     }
-  }, [user?.employee?.id]);
+  }, [user?.employee?.id, geoJson]);
+
+  const selectStaffForMap = useCallback(async (employeeId: string) => {
+    setSelectedEmpId(employeeId);
+    setActiveTab('map');
+    try {
+      const trail = await apiClient.getEmployeeTrail(employeeId);
+      setSelectedTrail(trail);
+    } catch {
+      setSelectedTrail([]);
+    }
+  }, []);
 
   useEffect(() => {
     if (attendance.status === 'PRESENT_TRACKING') {
       loadWardData();
     }
   }, [attendance.status, loadWardData]);
+
+  useEffect(() => {
+    if (attendance.status !== 'PRESENT_TRACKING' || activeTab !== 'map') return;
+    const timer = setInterval(() => {
+      void loadWardData();
+      if (selectedEmpId) {
+        apiClient
+          .getEmployeeTrail(selectedEmpId)
+          .then(setSelectedTrail)
+          .catch(() => undefined);
+      }
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, [attendance.status, activeTab, loadWardData, selectedEmpId]);
 
   if (cameraMode !== 'none') {
     return (
@@ -91,13 +120,33 @@ export function SupervisorDashboardScreen() {
   const isTracking = attendance.status === 'PRESENT_TRACKING';
   const isCheckedOut = attendance.status === 'CHECKED_OUT';
 
-  const decision = evaluateGuidance({
-    userId: user?.id,
-    userRole: 'supervisor',
-    language,
-    screen: 'supervisorDashboard',
-    attendanceState: attendance.status,
+  const isSupMarker = (m: { role_name?: string; employee_code?: string; designation?: string }) =>
+    m.role_name === 'SUPERVISOR' ||
+    String(m.employee_code || '').includes('-SUP-') ||
+    /supervisor/i.test(m.designation || '');
+
+  const allMapMarkers: LiveStaffMarker[] = liveStaff
+    .filter((item) => typeof item.latitude === 'number' && typeof item.longitude === 'number')
+    .map((item) => ({
+      employee_id: String(item.employee_id || ''),
+      employee_code: item.employee_code ? String(item.employee_code) : undefined,
+      employee_name: String(item.employee_name || 'Employee'),
+      designation: item.designation ? String(item.designation) : undefined,
+      role_name: item.role_name ? String(item.role_name) : undefined,
+      ward_number: item.ward_number as number | string | undefined,
+      latitude: Number(item.latitude),
+      longitude: Number(item.longitude),
+      accuracy: typeof item.accuracy === 'number' ? item.accuracy : undefined,
+      last_updated: item.last_updated ? String(item.last_updated) : undefined,
+    }));
+
+  const mapMarkers = allMapMarkers.filter((m) => {
+    const isSup = isSupMarker(m);
+    if (mapRoleFilter === 'supervisor') return isSup;
+    if (mapRoleFilter === 'employee') return !isSup;
+    return true;
   });
+  const selectedMarker = allMapMarkers.find((m) => m.employee_id === selectedEmpId) || null;
 
   const handleRefresh = () => {
     refreshAttendance();
@@ -118,6 +167,8 @@ export function SupervisorDashboardScreen() {
   const headerTitle =
     activeTab === 'dashboard'
       ? t(language, 'navDashboard')
+      : activeTab === 'map'
+      ? t(language, 'navLiveMap')
       : activeTab === 'team'
       ? t(language, 'navTeam')
       : t(language, 'navProfile');
@@ -188,10 +239,6 @@ export function SupervisorDashboardScreen() {
             )}
           </SurfaceCard>
 
-          <View style={{ marginTop: 14 }}>
-            <NextStepGuidanceCard decision={decision} />
-          </View>
-
           {!isTracking ? (
             <SurfaceCard style={styles.lockedCard}>
               <Text style={styles.lockedText}>{t(language, 'supCheckInUnlockDesc')}</Text>
@@ -230,6 +277,106 @@ export function SupervisorDashboardScreen() {
         </ScrollView>
       )}
 
+      {activeTab === 'map' && (
+        <View style={styles.mapTabContainer}>
+          {!isTracking ? (
+            <View style={styles.scroll}>
+              <SurfaceCard style={styles.lockedCard}>
+                <Text style={styles.lockedText}>{t(language, 'supCheckInUnlockDesc')}</Text>
+              </SurfaceCard>
+            </View>
+          ) : (
+            <>
+              <View style={styles.mapHeaderBar}>
+                <Text style={styles.mapHint}>{t(language, 'mapAutoRefresh')}</Text>
+                <StatusBadge
+                  label={`${mapMarkers.length} ${t(language, 'onDutyTab')}`}
+                  tone={mapMarkers.length > 0 ? 'success' : 'neutral'}
+                  showDot={mapMarkers.length > 0}
+                />
+              </View>
+
+              <View style={styles.segmentHeader}>
+                <SegmentedControl<MapRoleFilter>
+                  value={mapRoleFilter}
+                  onChange={setMapRoleFilter}
+                  options={[
+                    { value: 'all', label: `All (${allMapMarkers.length})` },
+                    {
+                      value: 'supervisor',
+                      label: `Sup (S) (${allMapMarkers.filter(isSupMarker).length})`,
+                    },
+                    {
+                      value: 'employee',
+                      label: `Emp (E) (${allMapMarkers.filter((m) => !isSupMarker(m)).length})`,
+                    },
+                  ]}
+                />
+              </View>
+
+              {mapMarkers.length > 0 && (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  style={styles.mapChipScroll}
+                  contentContainerStyle={styles.mapChipContent}
+                >
+                  {mapMarkers.map((m) => {
+                    const selected = selectedEmpId === m.employee_id;
+                    const roleLetter = isSupMarker(m) ? 'S' : 'E';
+                    return (
+                      <TouchableOpacity
+                        key={m.employee_id}
+                        activeOpacity={0.8}
+                        onPress={() => void selectStaffForMap(m.employee_id)}
+                        style={[styles.mapChip, selected && styles.mapChipActive]}
+                      >
+                        <Text
+                          style={[styles.mapChipText, selected && styles.mapChipTextActive]}
+                        >
+                          {roleLetter}: {m.employee_name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              )}
+
+              {selectedMarker && (
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() =>
+                    void Linking.openURL(
+                      `https://www.google.com/maps/search/?api=1&query=${selectedMarker.latitude},${selectedMarker.longitude}`
+                    )
+                  }
+                  style={styles.gpsLinkBar}
+                >
+                  <Text style={styles.gpsLinkText}>
+                    GPS: {selectedMarker.latitude.toFixed(6)}, {selectedMarker.longitude.toFixed(6)} ↗
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              <View style={styles.mapWrapper}>
+                <LiveGisMap
+                  staff={mapMarkers}
+                  selectedEmployeeId={selectedEmpId}
+                  trail={selectedTrail}
+                  geoJson={geoJson}
+                  assignedWardNumber={wardNumber}
+                  onSelectEmployee={(id) => void selectStaffForMap(id)}
+                />
+              </View>
+
+              <View style={{ paddingHorizontal: 12, paddingBottom: 10 }}>
+                <NoticeStrip text={t(language, 'draftNoticeShort')} tone="warning" />
+              </View>
+            </>
+          )}
+        </View>
+      )}
+
       {activeTab === 'team' && (
         <View style={{ flex: 1 }}>
           <View style={styles.segmentHeader}>
@@ -264,11 +411,18 @@ export function SupervisorDashboardScreen() {
                 </SurfaceCard>
               ) : (
                 liveStaff.map((item, idx) => {
+                  const empId = String(item.employee_id || '');
                   const name = String(item.employee_name || 'Employee');
                   const code = String(item.employee_code || '');
                   const wNum = String(item.ward_number ?? '-');
                   return (
-                    <SurfaceCard key={`${code}-${idx}`} style={styles.staffCard}>
+                    <SurfaceCard
+                      key={`${code}-${idx}`}
+                      style={styles.staffCard}
+                      onPress={() => {
+                        if (empId) void selectStaffForMap(empId);
+                      }}
+                    >
                       <View style={styles.staffRow}>
                         <InitialsAvatar name={name} size={40} tone="success" />
                         <View style={{ flex: 1 }}>
@@ -277,7 +431,7 @@ export function SupervisorDashboardScreen() {
                             {code} • {t(language, 'assignedWard')} {wNum}
                           </Text>
                         </View>
-                        <StatusBadge label={t(language, 'onDutyTab')} tone="success" showDot />
+                        <StatusBadge label={t(language, 'navLiveMap')} tone="info" />
                       </View>
                     </SurfaceCard>
                   );
@@ -367,22 +521,6 @@ export function SupervisorDashboardScreen() {
                 }))}
               />
             </SurfaceCard>
-            <SurfaceCard style={{ padding: 0, marginTop: 10 }}>
-              <SettingsRow
-                label={t(language, 'guidanceCardHeader')}
-                sublabel={
-                  isMuted ? t(language, 'voiceMuteLabel') : t(language, 'voiceUnmuteLabel')
-                }
-                trailing={
-                  <Switch
-                    value={!isMuted}
-                    onValueChange={() => toggleMute()}
-                    trackColor={{ false: Colors.borderStrong, true: Colors.primary }}
-                    thumbColor="#FFFFFF"
-                  />
-                }
-              />
-            </SurfaceCard>
           </View>
 
           <SurfaceCard style={[styles.groupedCard, { borderColor: Colors.dangerBorder }]}>
@@ -396,6 +534,7 @@ export function SupervisorDashboardScreen() {
         onSelect={setActiveTab}
         items={[
           { key: 'dashboard', label: t(language, 'navDashboard'), icon: 'dashboard' },
+          { key: 'map', label: t(language, 'navLiveMap'), icon: 'map' },
           { key: 'team', label: t(language, 'navTeam'), icon: 'team' },
           { key: 'profile', label: t(language, 'navProfile'), icon: 'profile' },
         ]}
@@ -485,5 +624,44 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: Colors.textSecondary,
     marginBottom: 8,
+  },
+  mapTabContainer: { flex: 1 },
+  mapHeaderBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: Colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  mapHint: { fontSize: 12, color: Colors.textSecondary, fontWeight: '500' },
+  mapChipScroll: { maxHeight: 48, backgroundColor: Colors.surface },
+  mapChipContent: { paddingHorizontal: 12, paddingVertical: 8, gap: 8, alignItems: 'center' },
+  mapChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  mapChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  mapChipText: { fontSize: 12, fontWeight: '600', color: Colors.textPrimary },
+  mapChipTextActive: { color: '#FFFFFF' },
+  mapWrapper: { flex: 1, padding: 12 },
+  gpsLinkBar: {
+    backgroundColor: '#EFF6FF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#BFDBFE',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  gpsLinkText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1D4ED8',
+    textDecorationLine: 'underline',
   },
 });

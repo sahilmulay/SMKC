@@ -92,7 +92,7 @@ export function EmployeeDashboardScreen() {
   const formatTime = (iso?: string | null) => {
     if (!iso) return '--:--';
     try {
-      return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
     } catch {
       return iso;
     }

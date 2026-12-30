@@ -1,5 +1,6 @@
 import { db, IDatabaseConnection } from '../database/db';
 import { v4 as uuidv4 } from 'uuid';
+import { getIstDateString } from '../utils/istDate';
 
 export interface LocationPoint {
   id: string;
@@ -46,6 +47,7 @@ export interface LiveTrackingStatus {
   employee_code: string;
   employee_name: string;
   designation: string;
+  role_name?: string;
   department_name: string;
   ward_id: string;
   ward_number: number;
@@ -222,6 +224,13 @@ export class TrackingRepository {
         e.employee_code,
         (e.first_name || ' ' || e.last_name) AS employee_name,
         e.designation,
+        (
+          SELECT r.name
+          FROM user_roles ur
+          JOIN roles r ON ur.role_id = r.id
+          WHERE ur.user_id = e.user_id
+          LIMIT 1
+        ) AS role_name,
         d.name AS department_name,
         w.id AS ward_id,
         w.ward_number,
@@ -249,9 +258,19 @@ export class TrackingRepository {
         LIMIT 1
       )
       WHERE ts.status = 'ACTIVE'
+        AND a.check_out_time IS NULL
+        AND a.attendance_date = $1
+        AND EXISTS (
+          SELECT 1 FROM user_sessions us
+          WHERE us.user_id = e.user_id
+            AND us.revoked_at IS NULL
+            AND us.expires_at > $2
+        )
     `;
-    const params: any[] = [];
-    let pIdx = 1;
+    const today = getIstDateString();
+    const nowIso = new Date().toISOString();
+    const params: any[] = [today, nowIso];
+    let pIdx = 3;
 
     if (filters?.wardId) {
       sql += ` AND w.id = $${pIdx++}`;
@@ -262,8 +281,14 @@ export class TrackingRepository {
       params.push(filters.departmentId);
     }
 
-    sql += ' ORDER BY e.first_name ASC';
-    return await this.connection.query<LiveTrackingStatus>(sql, params);
+    sql += ' ORDER BY e.first_name ASC, lh.device_timestamp DESC NULLS LAST, a.check_in_time DESC';
+    const rows = await this.connection.query<LiveTrackingStatus>(sql, params);
+    const seenEmployees = new Set<string>();
+    return rows.filter((row) => {
+      if (seenEmployees.has(row.employee_id)) return false;
+      seenEmployees.add(row.employee_id);
+      return true;
+    });
   }
 
   async getTrail(employeeId: string, dateStr: string): Promise<LocationPoint[]> {

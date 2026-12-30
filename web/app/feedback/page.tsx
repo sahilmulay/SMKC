@@ -136,7 +136,7 @@ export default function CitizenFeedbackPage() {
           <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3.5">
               <img
-                src="/images/smkc-logo.jpg"
+                src="/smkc-logo.png"
                 alt="Sangli Miraj Kupwad Municipal Corporation Logo"
                 className="w-11 h-11 object-contain rounded-full border border-slate-200 p-0.5 shrink-0"
               />

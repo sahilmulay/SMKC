@@ -21,6 +21,7 @@ import taskRoutes from './routes/taskRoutes';
 import complaintRoutes from './routes/complaintRoutes';
 import leaveRoutes from './routes/leaveRoutes';
 import auditRoutes from './routes/auditRoutes';
+import publicRoutes from './routes/publicRoutes';
 import downloadRoutes from './routes/downloadRoutes';
 
 export const app: Express = express();
@@ -89,6 +90,7 @@ app.use(`${config.apiPrefix}/tasks`, taskRoutes);
 app.use(`${config.apiPrefix}/complaints`, complaintRoutes);
 app.use(`${config.apiPrefix}/leaves`, leaveRoutes);
 app.use(`${config.apiPrefix}/audit-logs`, auditRoutes);
+app.use(`${config.apiPrefix}/public`, publicRoutes);
 
 // Development-only APK download page (never mounted in production)
 if (!config.isProduction && (config.env === 'development' || config.env === 'test')) {

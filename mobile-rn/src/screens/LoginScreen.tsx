@@ -2,9 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -82,38 +80,26 @@ export function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <ScrollView
-          contentContainerStyle={styles.scroll}
-          keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets
-          showsVerticalScrollIndicator={false}
-        >
-          <SegmentedControl<AppLang>
-            value={language}
-            onChange={setLanguage}
-            options={(['en', 'mr', 'kn'] as AppLang[]).map((code) => ({
-              value: code,
-              label: LANGUAGE_LABELS[code],
-            }))}
-          />
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <SegmentedControl<AppLang>
+          value={language}
+          onChange={setLanguage}
+          options={(['en', 'mr', 'kn'] as AppLang[]).map((code) => ({
+            value: code,
+            label: LANGUAGE_LABELS[code],
+          }))}
+        />
 
-          {/* Centered Official SMKC Logo & Municipal Header */}
-          <View style={styles.brandCenter}>
-            <View style={styles.logoFrame}>
-              <Image
-                source={require('../../assets/smkc-logo.jpg')}
-                style={styles.logoImage}
-                resizeMode="contain"
-                accessibilityLabel="Sangli Miraj Kupwad Municipal Corporation Logo"
-              />
-            </View>
-            <Text style={styles.brandTitle}>{t(language, 'appTitle')}</Text>
-            <Text style={styles.brandSub}>{t(language, 'municipality')}</Text>
-          </View>
+        {/* Institutional Brand Header */}
+        <View style={styles.brandHeader}>
+          <Image
+            source={require('../../assets/icon.png')}
+            style={styles.crestImage}
+            resizeMode="contain"
+          />
+          <Text style={styles.brandTitle}>{t(language, 'appTitle')}</Text>
+          <Text style={styles.brandSub}>{t(language, 'municipality')}</Text>
+        </View>
 
         {!isServerSet && (
           <View style={{ marginBottom: 14 }}>
@@ -187,12 +173,11 @@ export function LoginScreen() {
           }}
           style={styles.serverFooter}
         >
-            <Text style={styles.serverFooterText} numberOfLines={1}>
-              {t(language, 'serverSettingsBtn')}: {isServerSet ? serverUrl : t(language, 'serverNotConfigured')}
-            </Text>
-          </TouchableOpacity>
-        </ScrollView>
-      </KeyboardAvoidingView>
+          <Text style={styles.serverFooterText} numberOfLines={1}>
+            {t(language, 'serverSettingsBtn')}: {isServerSet ? serverUrl : t(language, 'serverNotConfigured')}
+          </Text>
+        </TouchableOpacity>
+      </ScrollView>
 
       {/* Server Settings Modal */}
       <Modal visible={serverModalOpen} transparent animationType="fade">
@@ -242,42 +227,30 @@ export function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.successBg },
-  scroll: { padding: 20, paddingBottom: 120 },
-  brandCenter: {
+  safe: { flex: 1, backgroundColor: Colors.canvas },
+  scroll: { padding: 20, paddingBottom: 36 },
+  brandHeader: {
     alignItems: 'center',
     marginTop: 20,
     marginBottom: 20,
   },
-  logoFrame: {
-    width: 92,
-    height: 92,
-    borderRadius: 46,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: Colors.successBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    marginBottom: 10,
-  },
-  logoImage: {
-    width: 82,
-    height: 82,
+  crestImage: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    marginBottom: 12,
   },
   brandTitle: {
     fontSize: 22,
     fontWeight: '700',
     color: Colors.textPrimary,
     letterSpacing: -0.4,
-    textAlign: 'center',
   },
   brandSub: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '500',
     color: Colors.textSecondary,
-    marginTop: 3,
-    textAlign: 'center',
+    marginTop: 2,
   },
   formCard: { padding: 20 },
   cardTitle: {
@@ -309,7 +282,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   primaryBtn: {
-    backgroundColor: Colors.success,
+    backgroundColor: Colors.primary,
     borderRadius: Radius.md,
     minHeight: 50,
     alignItems: 'center',

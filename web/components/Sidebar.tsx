@@ -88,7 +88,13 @@ export function Sidebar() {
     }))
     .filter((group) => group.items.length > 0);
 
-  if (pathname === '/login' || pathname === '/' || pathname === '/feedback') return null;
+  if (
+    pathname === '/login' ||
+    pathname === '/' ||
+    pathname === '/feedback' ||
+    pathname === '/availability'
+  )
+    return null;
 
   const initials = (user?.fullName || 'U')
     .split(/\s+/)
@@ -105,7 +111,7 @@ export function Sidebar() {
       <div className="px-4 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <img
-            src="/images/smkc-logo.jpg"
+            src="/smkc-logo.png"
             alt="SMKC Logo"
             className="w-9 h-9 object-contain rounded-full shrink-0"
           />
@@ -224,7 +230,7 @@ export function Sidebar() {
             <Menu className="w-5 h-5" />
           </button>
           <img
-            src="/images/smkc-logo.jpg"
+            src="/smkc-logo.png"
             alt="SMKC Logo"
             className="w-7 h-7 object-contain rounded-full"
           />

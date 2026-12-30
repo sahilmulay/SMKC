@@ -185,9 +185,10 @@ export const apiClient = {
     refreshToken: string;
     user: AuthUser;
   }> {
+    const deviceId = await secureStorage.getOrCreateDeviceId();
     return request('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username, password, deviceId }),
     });
   },
 
@@ -257,6 +258,16 @@ export const apiClient = {
 
   async getLiveTracking(): Promise<Record<string, unknown>[]> {
     return request('/tracking/live');
+  },
+
+  async getWardGeoJson(): Promise<Record<string, unknown>> {
+    return request('/wards/geojson');
+  },
+
+  async getEmployeeTrail(
+    employeeId: string
+  ): Promise<Array<{ latitude: number; longitude: number; accuracy: number; device_timestamp: string }>> {
+    return request(`/tracking/${encodeURIComponent(employeeId)}/trail`);
   },
 
   async sendLocationBatch(

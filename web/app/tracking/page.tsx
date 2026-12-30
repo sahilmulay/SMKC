@@ -41,6 +41,7 @@ export default function TrackingPage() {
   const [selectedWard, setSelectedWard] = useState<string>('');
   const [selectedDept, setSelectedDept] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [roleFilter, setRoleFilter] = useState<'ALL' | 'SUPERVISOR' | 'EMPLOYEE'>('ALL');
   const [refreshInterval, setRefreshInterval] = useState<number>(autoRefreshSec);
 
   useEffect(() => {
@@ -147,8 +148,16 @@ export default function TrackingPage() {
     void loadTrailForEmployee(empId, 'trail');
   };
 
-  // Filter staff by search query
+  const isSupervisorRow = (s: any) =>
+    s.role_name === 'SUPERVISOR' ||
+    (s.employee_code || '').includes('-SUP-') ||
+    /supervisor/i.test(s.designation || '');
+
+  // Filter staff by role view + search query
   const filteredStaff = liveStaff.filter((s) => {
+    const isSup = isSupervisorRow(s);
+    if (roleFilter === 'SUPERVISOR' && !isSup) return false;
+    if (roleFilter === 'EMPLOYEE' && isSup) return false;
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
     return (
@@ -266,6 +275,49 @@ export default function TrackingPage() {
         </div>
       </div>
 
+      {/* Role Map Mode Selector: All / Supervisors Only / Employees Only */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setRoleFilter('ALL')}
+          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition ${
+            roleFilter === 'ALL'
+              ? 'bg-slate-900 text-white border-slate-900'
+              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+          }`}
+        >
+          All Active ({liveStaff.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setRoleFilter('SUPERVISOR')}
+          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition inline-flex items-center gap-1.5 ${
+            roleFilter === 'SUPERVISOR'
+              ? 'bg-violet-700 text-white border-violet-700'
+              : 'bg-white text-violet-800 border-violet-300 hover:bg-violet-50'
+          }`}
+        >
+          <span className="w-4 h-4 rounded-full bg-violet-600 text-white text-[10px] inline-flex items-center justify-center border border-white">
+            S
+          </span>
+          Supervisors Only ({liveStaff.filter(isSupervisorRow).length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setRoleFilter('EMPLOYEE')}
+          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition inline-flex items-center gap-1.5 ${
+            roleFilter === 'EMPLOYEE'
+              ? 'bg-emerald-700 text-white border-emerald-700'
+              : 'bg-white text-emerald-800 border-emerald-300 hover:bg-emerald-50'
+          }`}
+        >
+          <span className="w-4 h-4 rounded-full bg-emerald-700 text-white text-[10px] inline-flex items-center justify-center border border-white">
+            E
+          </span>
+          Employees Only ({liveStaff.filter((s) => !isSupervisorRow(s)).length})
+        </button>
+      </div>
+
       {/* Main Map + Sidebar Area */}
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 min-h-[580px]">
         {/* Leaflet OpenStreetMap Container */}
@@ -309,8 +361,25 @@ export default function TrackingPage() {
                   <p><strong>Designation:</strong> {selectedEmployeeData.designation}</p>
                   <p><strong>Department:</strong> {selectedEmployeeData.department_name}</p>
                   <p><strong>Assigned Ward:</strong> Ward {selectedEmployeeData.ward_number}</p>
+                  {Number.isFinite(Number(selectedEmployeeData.latitude)) &&
+                    Number.isFinite(Number(selectedEmployeeData.longitude)) && (
+                      <p>
+                        <strong>GPS:</strong>{' '}
+                        <a
+                          href={`https://www.google.com/maps/search/?api=1&query=${Number(
+                            selectedEmployeeData.latitude
+                          ).toFixed(6)},${Number(selectedEmployeeData.longitude).toFixed(6)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-blue-700 font-semibold underline hover:text-blue-900"
+                        >
+                          {Number(selectedEmployeeData.latitude).toFixed(6)},{' '}
+                          {Number(selectedEmployeeData.longitude).toFixed(6)} ↗
+                        </a>
+                      </p>
+                    )}
                   <p><strong>GPS Accuracy:</strong> &plusmn;{selectedEmployeeData.accuracy} meters</p>
-                  <p><strong>Last Update:</strong> {new Date(selectedEmployeeData.last_updated).toLocaleTimeString()}</p>
+                  <p><strong>Last Update:</strong> {new Date(selectedEmployeeData.last_updated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}</p>
                 </div>
 
                 <div className="pt-2 border-t">
@@ -345,22 +414,36 @@ export default function TrackingPage() {
           <div className="border-t pt-3">
             <h4 className="text-[11px] font-bold uppercase text-slate-400 mb-2">Active Personnel ({filteredStaff.length})</h4>
             <div className="max-h-48 overflow-y-auto space-y-1 divide-y divide-slate-100">
-              {filteredStaff.map((s) => (
-                <button
-                  key={s.employee_id}
-                  onClick={() => handleSelectEmployee(s.employee_id)}
-                  className={`w-full text-left py-1.5 px-2 rounded text-xs flex items-center justify-between hover:bg-slate-50 transition ${
-                    selectedEmpId === s.employee_id ? 'bg-sky-50 font-semibold' : ''
-                  }`}
-                >
-                  <span className="truncate max-w-[130px]">{s.employee_name}</span>
-                  <span
-                    className={`w-2 h-2 rounded-full ${
-                      s.geofence_status === 'INSIDE_WARD' ? 'bg-emerald-500' : 'bg-rose-500'
+              {filteredStaff.map((s) => {
+                const isSup =
+                  s.role_name === 'SUPERVISOR' ||
+                  (s.employee_code || '').includes('-SUP-') ||
+                  /supervisor/i.test(s.designation || '');
+                return (
+                  <button
+                    key={s.employee_id}
+                    onClick={() => handleSelectEmployee(s.employee_id)}
+                    className={`w-full text-left py-1.5 px-2 rounded text-xs flex items-center justify-between hover:bg-slate-50 transition ${
+                      selectedEmpId === s.employee_id ? 'bg-sky-50 font-semibold' : ''
                     }`}
-                  />
-                </button>
-              ))}
+                  >
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={`w-4 h-4 rounded-full text-white text-[9px] font-bold inline-flex items-center justify-center shrink-0 ${
+                          isSup ? 'bg-violet-600' : 'bg-emerald-700'
+                        }`}
+                      >
+                        {isSup ? 'S' : 'E'}
+                      </span>
+                      <span className="truncate max-w-[125px]">{s.employee_name}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 shrink-0">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                      Active
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>

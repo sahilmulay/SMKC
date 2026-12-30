@@ -37,6 +37,18 @@ export class SessionRepository {
     ))!;
   }
 
+  async findActiveByUserId(userId: string): Promise<UserSession[]> {
+    const now = new Date().toISOString();
+    return await this.connection.query<UserSession>(
+      `SELECT * FROM user_sessions
+       WHERE user_id = $1
+         AND revoked_at IS NULL
+         AND expires_at > $2
+       ORDER BY created_at DESC`,
+      [userId, now]
+    );
+  }
+
   async findActiveByHash(tokenHash: string): Promise<UserSession | null> {
     const now = new Date().toISOString();
     return await this.connection.queryOne<UserSession>(
