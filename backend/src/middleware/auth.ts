@@ -64,12 +64,18 @@ export async function authenticate(
     if (payload.sessionId) {
       const activeSession = await sessionRepository.findActiveById(payload.sessionId);
       if (!activeSession) {
-        throw AppError.unauthorized('Session has been revoked. Please sign in again.', 'SESSION_REVOKED');
+        throw AppError.unauthorized(
+          'You have been logged out by the Super Admin. Please sign in again.',
+          'SESSION_REVOKED'
+        );
       }
-    } else if (!roles.some((r) => ['SUPER_ADMIN', 'ADMIN'].includes(r))) {
+    } else if (!roles.includes('SUPER_ADMIN')) {
       const activeSessions = await sessionRepository.findActiveByUserId(user.id);
       if (activeSessions.length === 0) {
-        throw AppError.unauthorized('Session has been revoked. Please sign in again.', 'SESSION_REVOKED');
+        throw AppError.unauthorized(
+          'You have been logged out by the Super Admin. Please sign in again.',
+          'SESSION_REVOKED'
+        );
       }
     }
 

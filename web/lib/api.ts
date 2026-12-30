@@ -99,8 +99,14 @@ class ApiClient {
 
     // Handle 401 token refresh
     if (response.status === 401 && !url.includes('/auth/login') && !url.includes('/auth/refresh')) {
+      const errBody = await response.clone().json().catch(() => null);
+      const isRevokedByAdmin = errBody?.error?.code === 'SESSION_REVOKED';
+      const logoutNotice =
+        errBody?.error?.message ||
+        'You have been logged out by the Super Admin. Please sign in again.';
+
       const refreshToken = this.getRefreshToken();
-      if (refreshToken) {
+      if (refreshToken && !isRevokedByAdmin) {
         try {
           const refreshRes = await fetch(`${API_BASE_URL}/auth/refresh`, {
             method: 'POST',
@@ -116,6 +122,7 @@ class ApiClient {
           } else {
             this.clearTokens();
             if (typeof window !== 'undefined' && !window.location.pathname.includes('/login')) {
+              sessionStorage.setItem('smkc_logout_notice', logoutNotice);
               window.location.href = '/login';
             }
           }
@@ -125,6 +132,9 @@ class ApiClient {
       } else {
         this.clearTokens();
         if (typeof window !== 'undefined' && !window.location.pathname.includes('/login')) {
+          if (isRevokedByAdmin) {
+            sessionStorage.setItem('smkc_logout_notice', logoutNotice);
+          }
           window.location.href = '/login';
         }
       }

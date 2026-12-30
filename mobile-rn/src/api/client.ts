@@ -70,19 +70,19 @@ export class ApiError extends Error {
 }
 
 let activeRefreshPromise: Promise<boolean> | null = null;
-let onSessionExpiredCallback: (() => void) | null = null;
+let onSessionExpiredCallback: ((reason?: string) => void) | null = null;
 
-export function setOnSessionExpired(cb: (() => void) | null): void {
+export function setOnSessionExpired(cb: ((reason?: string) => void) | null): void {
   onSessionExpiredCallback = cb;
 }
 
-async function refreshTokens(): Promise<boolean> {
+async function refreshTokens(reason?: string): Promise<boolean> {
   if (activeRefreshPromise) return activeRefreshPromise;
 
   activeRefreshPromise = (async () => {
     const rt = await secureStorage.getRefreshToken();
     if (!rt) {
-      onSessionExpiredCallback?.();
+      onSessionExpiredCallback?.(reason);
       return false;
     }
 
@@ -95,7 +95,7 @@ async function refreshTokens(): Promise<boolean> {
       if (!res.ok) {
         if (res.status === 401 || res.status === 403) {
           await secureStorage.clearSession();
-          onSessionExpiredCallback?.();
+          onSessionExpiredCallback?.(reason);
         }
         return false;
       }
@@ -148,13 +148,19 @@ async function request<T>(
   }
 
   if (res.status === 401 && retryOn401 && !path.includes('/auth/login') && !path.includes('/auth/refresh')) {
-    const refreshed = await refreshTokens();
+    const peekJson = await res.clone().json().catch(() => null);
+    const revokedReason =
+      peekJson?.error?.code === 'SESSION_REVOKED'
+        ? peekJson?.error?.message ||
+          'You have been logged out by the Super Admin. Please sign in again.'
+        : undefined;
+    const refreshed = revokedReason ? false : await refreshTokens();
     if (refreshed && !(options.body instanceof FormData)) {
       return request<T>(path, options, false);
     }
     if (!refreshed) {
       await secureStorage.clearSession();
-      onSessionExpiredCallback?.();
+      onSessionExpiredCallback?.(revokedReason);
     }
   }
 

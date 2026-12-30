@@ -31,6 +31,15 @@ export default function LoginPage() {
   const [waitingForLogout, setWaitingForLogout] = useState(false);
   const [retryCountdown, setRetryCountdown] = useState(15);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const notice = sessionStorage.getItem('smkc_logout_notice');
+    if (notice) {
+      sessionStorage.removeItem('smkc_logout_notice');
+      setError(notice);
+    }
+  }, []);
+
   const attemptLogin = async () => {
     setError(null);
     setLoading(true);

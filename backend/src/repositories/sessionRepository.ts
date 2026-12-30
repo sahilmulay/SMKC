@@ -88,7 +88,7 @@ export class SessionRepository {
   }
 
   /**
-   * Revoke all active sessions for supervisors and field employees (excludes SUPER_ADMIN / ADMIN and caller).
+   * Revoke all active sessions for all accounts except SUPER_ADMIN (and caller).
    */
   async revokeAllNonSuperAdminSessions(excludeUserId: string): Promise<number> {
     const now = new Date().toISOString();
@@ -101,7 +101,7 @@ export class SessionRepository {
            SELECT 1 FROM user_roles ur
            JOIN roles r ON ur.role_id = r.id
            WHERE ur.user_id = user_sessions.user_id
-             AND r.name IN ('SUPER_ADMIN', 'ADMIN')
+             AND r.name = 'SUPER_ADMIN'
          )`,
       [now, excludeUserId]
     )) as { changes?: number; rowCount?: number } | undefined;

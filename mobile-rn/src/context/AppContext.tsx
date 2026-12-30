@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { AppState } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import { AppConfig } from '../config/appConfig';
 import { apiClient, AuthUser, TodayAttendanceResponse, ApiError, setOnSessionExpired } from '../api/client';
 import { secureStorage } from '../storage/secureStorage';
@@ -130,10 +130,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [refreshAttendance, refreshPendingSyncCount]);
 
   useEffect(() => {
-    setOnSessionExpired(() => {
+    setOnSessionExpired((reason?: string) => {
       void stopBackgroundTracking().catch(() => undefined);
       setUser(null);
       setAttendance({ status: 'NOT_CHECKED_IN', attendance: null });
+      if (reason) {
+        setAuthError(reason);
+        Alert.alert('Logged Out', reason);
+      }
     });
     return () => setOnSessionExpired(null);
   }, []);
