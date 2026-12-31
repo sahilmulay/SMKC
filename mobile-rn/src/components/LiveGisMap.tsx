@@ -126,7 +126,17 @@ const LEAFLET_HTML = `<!DOCTYPE html>
     window.renderMapState = function(payload) {
       try {
         if (payload.geoJson && !wardLayer) {
-          wardLayer = L.geoJSON(payload.geoJson, {
+          var filteredGeo = payload.geoJson;
+          if (payload.assignedWard && payload.geoJson.features) {
+            filteredGeo = {
+              type: 'FeatureCollection',
+              features: payload.geoJson.features.filter(function(f) {
+                var wNo = f && f.properties && f.properties.ward_no;
+                return String(wNo) === String(payload.assignedWard);
+              })
+            };
+          }
+          wardLayer = L.geoJSON(filteredGeo, {
             style: function(feature) {
               var wNo = feature && feature.properties && feature.properties.ward_no;
               var color = wardColor(wNo);
@@ -140,7 +150,7 @@ const LEAFLET_HTML = `<!DOCTYPE html>
               };
             }
           }).addTo(map);
-          if (!hasFitted && (!payload.staff || payload.staff.length === 0)) {
+          if (!hasFitted) {
             var b = wardLayer.getBounds();
             if (b.isValid()) { map.fitBounds(b, { padding: [20, 20] }); hasFitted = true; }
           }
@@ -149,7 +159,9 @@ const LEAFLET_HTML = `<!DOCTYPE html>
         markerLayer.clearLayers();
         var bounds = [];
         (payload.staff || []).forEach(function(emp) {
-          if (typeof emp.latitude !== 'number' || typeof emp.longitude !== 'number') return;
+          var lat = Number(emp.latitude);
+          var lng = Number(emp.longitude);
+          if (!isFinite(lat) || !isFinite(lng) || (lat === 0 && lng === 0)) return;
           var isSelected = payload.selectedEmployeeId === emp.employee_id;
           var isSup = emp.role_name === 'SUPERVISOR' || String(emp.employee_code || '').indexOf('-SUP-') !== -1 || /supervisor/i.test(emp.designation || '');
           var letter = isSup ? 'S' : 'E';
@@ -159,15 +171,16 @@ const LEAFLET_HTML = `<!DOCTYPE html>
             iconSize: [46, 46],
             iconAnchor: [23, 23]
           });
-          var m = L.marker([emp.latitude, emp.longitude], { icon: icon });
+          var m = L.marker([lat, lng], { icon: icon });
           var timeStr = emp.last_updated ? new Date(emp.last_updated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }) : '-';
-          var accStr = typeof emp.accuracy === 'number' ? Math.round(emp.accuracy) + 'm' : '-';
-          var latTxt = Number(emp.latitude).toFixed(6);
-          var lngTxt = Number(emp.longitude).toFixed(6);
+          var accNum = Number(emp.accuracy);
+          var accStr = isFinite(accNum) ? Math.round(accNum) + 'm' : '-';
+          var latTxt = lat.toFixed(6);
+          var lngTxt = lng.toFixed(6);
           m.bindPopup(
             '<b>' + emp.employee_name + ' (' + letter + ')</b><br/>' +
             (emp.employee_code || '') + ' • Ward ' + (emp.ward_number || '-') + '<br/>' +
-            'GPS: <a href="#" onclick="return openMaps(' + emp.latitude + ',' + emp.longitude + ')" style="color:#1D4ED8;font-weight:700;text-decoration:underline;">' + latTxt + ', ' + lngTxt + ' ↗</a><br/>' +
+            'GPS: <a href="#" onclick="return openMaps(' + lat + ',' + lng + ')" style="color:#1D4ED8;font-weight:700;text-decoration:underline;">' + latTxt + ', ' + lngTxt + ' ↗</a><br/>' +
             'Accuracy: ±' + accStr + '<br/>Updated: ' + timeStr
           );
           m.on('click', function() {
@@ -176,9 +189,9 @@ const LEAFLET_HTML = `<!DOCTYPE html>
             }
           });
           m.addTo(markerLayer);
-          bounds.push([emp.latitude, emp.longitude]);
+          bounds.push([lat, lng]);
           if (isSelected && lastSelectedId !== emp.employee_id) {
-            map.setView([emp.latitude, emp.longitude], Math.max(map.getZoom(), 16));
+            map.setView([lat, lng], Math.max(map.getZoom(), 16));
             m.openPopup();
             lastSelectedId = emp.employee_id;
             hasFitted = true;
@@ -187,14 +200,30 @@ const LEAFLET_HTML = `<!DOCTYPE html>
         if (!payload.selectedEmployeeId) { lastSelectedId = null; }
 
         trailLayer.clearLayers();
-        if (payload.trail && payload.trail.length > 1) {
-          var latlngs = payload.trail.map(function(p) { return [p.latitude, p.longitude]; });
-          L.polyline(latlngs, { color: '#1D4ED8', weight: 4, opacity: 0.85 }).addTo(trailLayer);
-          latlngs.forEach(function(pt, i) {
-            if (i === 0 || i === latlngs.length - 1) return;
-            L.circleMarker(pt, { radius: 4, color: '#1D4ED8', fillColor: '#FFFFFF', fillOpacity: 1, weight: 2 }).addTo(trailLayer);
-          });
+        var validTrail = (payload.trail || []).map(function(p) {
+          return {
+            lat: Number(p.latitude),
+            lng: Number(p.longitude),
+            ts: p.device_timestamp
+          };
+        }).filter(function(p) { return isFinite(p.lat) && isFinite(p.lng); });
+
+        if (validTrail.length > 1) {
+          var latlngs = validTrail.map(function(p) { return [p.lat, p.lng]; });
+          L.polyline(latlngs, { color: '#D97706', weight: 4, opacity: 0.9, dashArray: '6, 5' }).addTo(trailLayer);
         }
+        validTrail.forEach(function(pt, i) {
+          var isFirst = i === 0;
+          var isLast = i === validTrail.length - 1;
+          var wpColor = isFirst ? '#15803D' : (isLast ? '#1D4ED8' : '#D97706');
+          L.circleMarker([pt.lat, pt.lng], {
+            radius: (isFirst || isLast) ? 6 : 4,
+            color: '#FFFFFF',
+            fillColor: wpColor,
+            fillOpacity: 1,
+            weight: 2
+          }).addTo(trailLayer);
+        });
 
         if (!hasFitted && bounds.length > 0) {
           if (bounds.length === 1) {
