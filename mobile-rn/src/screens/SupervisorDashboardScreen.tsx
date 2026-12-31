@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Linking,
   Modal,
@@ -12,7 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
-import { apiClient, TaskWorkLog } from '../api/client';
+import { apiClient, CitizenComplaint, ComplaintStatus, TaskWorkLog } from '../api/client';
 import { AppHeader } from '../components/AppHeader';
 import { AuthTaskPhoto } from '../components/AuthTaskPhoto';
 import { LiveGisMap, LiveStaffMarker, TrailPoint } from '../components/LiveGisMap';
@@ -60,6 +61,10 @@ export function SupervisorDashboardScreen() {
   const [wardTasks, setWardTasks] = useState<TaskWorkLog[]>([]);
   const [loadingTasks, setLoadingTasks] = useState(false);
   const [taskFilter, setTaskFilter] = useState<TaskStatusFilter>('ALL');
+  const [complaints, setComplaints] = useState<CitizenComplaint[]>([]);
+  const [loadingComplaints, setLoadingComplaints] = useState(false);
+  const [complaintFilter, setComplaintFilter] = useState<'ALL' | ComplaintStatus>('ALL');
+  const [updatingComplaintId, setUpdatingComplaintId] = useState<string | null>(null);
   const [lightboxPhoto, setLightboxPhoto] = useState<{
     fileName: string;
     title: string;
@@ -75,6 +80,18 @@ export function SupervisorDashboardScreen() {
       // handled gracefully
     } finally {
       setLoadingTasks(false);
+    }
+  }, []);
+
+  const loadWardComplaints = useCallback(async () => {
+    setLoadingComplaints(true);
+    try {
+      const list = await apiClient.getComplaints();
+      setComplaints(Array.isArray(list) ? list : []);
+    } catch {
+      // handled gracefully
+    } finally {
+      setLoadingComplaints(false);
     }
   }, []);
 
@@ -111,7 +128,8 @@ export function SupervisorDashboardScreen() {
 
   useEffect(() => {
     void loadWardTasks();
-  }, [loadWardTasks]);
+    void loadWardComplaints();
+  }, [loadWardTasks, loadWardComplaints]);
 
   useEffect(() => {
     if (attendance.status === 'PRESENT_TRACKING') {
@@ -199,7 +217,27 @@ export function SupervisorDashboardScreen() {
 
   const handleRefresh = () => {
     refreshAttendance();
+    void loadWardTasks();
+    void loadWardComplaints();
     if (isTracking) loadWardData();
+  };
+
+  const handleUpdateComplaintStatus = async (
+    complaintId: string,
+    nextStatus: 'IN_PROGRESS' | 'RESOLVED'
+  ) => {
+    setUpdatingComplaintId(complaintId);
+    try {
+      const updated = await apiClient.updateComplaintStatus(complaintId, { status: nextStatus });
+      setComplaints((prev) => prev.map((c) => (c.id === complaintId ? updated : c)));
+    } catch (err) {
+      Alert.alert(
+        'Update Failed',
+        err instanceof Error ? err.message : 'Unable to update complaint status.'
+      );
+    } finally {
+      setUpdatingComplaintId(null);
+    }
   };
 
   const confirmLogout = () => {
@@ -227,6 +265,25 @@ export function SupervisorDashboardScreen() {
   const filteredWardTasks = wardTasks.filter((task) =>
     taskFilter === 'ALL' ? true : task.status === taskFilter
   );
+
+  const wardComplaints = complaints.filter(
+    (c) => wardNumber === '-' || c.ward_number == null || String(c.ward_number) === String(wardNumber)
+  );
+  const filteredComplaints = wardComplaints.filter((c) =>
+    complaintFilter === 'ALL' ? true : c.status === complaintFilter
+  );
+
+  const formatShortDateTime = (iso?: string | null) => {
+    if (!iso) return '';
+    try {
+      const d = new Date(iso);
+      const dateStr = d.toLocaleDateString([], { day: '2-digit', month: 'short' });
+      const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
+      return `${dateStr}, ${timeStr}`;
+    } catch {
+      return iso;
+    }
+  };
 
   const formatShortTime = (iso?: string | null) => {
     if (!iso) return '--:--';
@@ -359,6 +416,109 @@ export function SupervisorDashboardScreen() {
               </View>
             </View>
           ) : null}
+
+          <View style={{ marginTop: 14 }}>
+            <SectionHeader title="Citizen Complaints & Reviews" />
+            <View style={{ marginBottom: 10 }}>
+              <SegmentedControl<'ALL' | ComplaintStatus>
+                value={complaintFilter}
+                onChange={setComplaintFilter}
+                options={[
+                  { value: 'ALL', label: `All (${wardComplaints.length})` },
+                  {
+                    value: 'OPEN',
+                    label: `Open (${wardComplaints.filter((c) => c.status === 'OPEN').length})`,
+                  },
+                  {
+                    value: 'IN_PROGRESS',
+                    label: `In Progress (${wardComplaints.filter((c) => c.status === 'IN_PROGRESS').length})`,
+                  },
+                  {
+                    value: 'RESOLVED',
+                    label: `Done (${wardComplaints.filter((c) => c.status === 'RESOLVED').length})`,
+                  },
+                ]}
+              />
+            </View>
+
+            {loadingComplaints && wardComplaints.length === 0 ? (
+              <SurfaceCard style={styles.complaintEmptyCard}>
+                <ActivityIndicator size="small" color={Colors.primary} />
+                <Text style={styles.complaintEmptyText}>Loading ward complaints...</Text>
+              </SurfaceCard>
+            ) : filteredComplaints.length === 0 ? (
+              <SurfaceCard style={styles.complaintEmptyCard}>
+                <Text style={styles.complaintEmptyText}>
+                  No citizen complaints or reviews for Ward {wardNumber}.
+                </Text>
+              </SurfaceCard>
+            ) : (
+              filteredComplaints.map((c) => {
+                const isUpdating = updatingComplaintId === c.id;
+                const badgeTone =
+                  c.status === 'RESOLVED' ? 'success' : c.status === 'IN_PROGRESS' ? 'info' : 'warning';
+                const badgeLabel =
+                  c.status === 'RESOLVED'
+                    ? 'Completed'
+                    : c.status === 'IN_PROGRESS'
+                    ? 'In Progress'
+                    : 'Open';
+
+                return (
+                  <SurfaceCard key={c.id} style={styles.complaintCard}>
+                    <View style={styles.complaintTop}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.complaintTicket}>
+                          {c.ticket_code || 'SMKC-TICKET'} • {c.category.replace(/_/g, ' ')}
+                        </Text>
+                        <Text style={styles.complaintCitizen}>
+                          {c.citizen_name}
+                          {c.rating ? ` • ★ ${c.rating}/5` : ''}
+                        </Text>
+                        <Text style={styles.complaintTime}>
+                          Ward {c.ward_number ?? wardNumber} • {formatShortDateTime(c.created_at)}
+                        </Text>
+                      </View>
+                      <StatusBadge label={badgeLabel} tone={badgeTone} />
+                    </View>
+
+                    <Text style={styles.complaintDesc}>{c.description}</Text>
+
+                    {c.status !== 'RESOLVED' ? (
+                      <View style={styles.complaintActions}>
+                        {c.status === 'OPEN' ? (
+                          <TouchableOpacity
+                            activeOpacity={0.85}
+                            disabled={isUpdating}
+                            onPress={() => handleUpdateComplaintStatus(c.id, 'IN_PROGRESS')}
+                            style={[styles.complaintBtn, styles.complaintBtnProgress]}
+                          >
+                            {isUpdating ? (
+                              <ActivityIndicator size="small" color="#FFFFFF" />
+                            ) : (
+                              <Text style={styles.complaintBtnText}>Mark In Progress</Text>
+                            )}
+                          </TouchableOpacity>
+                        ) : null}
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          disabled={isUpdating}
+                          onPress={() => handleUpdateComplaintStatus(c.id, 'RESOLVED')}
+                          style={[styles.complaintBtn, styles.complaintBtnDone]}
+                        >
+                          {isUpdating ? (
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                          ) : (
+                            <Text style={styles.complaintBtnText}>Mark Completed</Text>
+                          )}
+                        </TouchableOpacity>
+                      </View>
+                    ) : null}
+                  </SurfaceCard>
+                );
+              })
+            )}
+          </View>
 
           <View style={{ marginTop: 14 }}>
             <NoticeStrip text={t(language, 'draftNoticeShort')} tone="warning" />
@@ -992,4 +1152,72 @@ const styles = StyleSheet.create({
   },
   lightboxCloseText: { fontSize: 12, fontWeight: '700', color: Colors.textPrimary },
   lightboxImg: { width: '100%', height: 380, backgroundColor: '#0F172A' },
+  complaintEmptyCard: {
+    padding: 16,
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Colors.surfaceSubtle,
+  },
+  complaintEmptyText: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+  },
+  complaintCard: {
+    padding: 14,
+    marginBottom: 10,
+  },
+  complaintTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  complaintTicket: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.accent,
+    letterSpacing: 0.3,
+  },
+  complaintCitizen: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+    marginTop: 2,
+  },
+  complaintTime: {
+    fontSize: 11,
+    color: Colors.textMuted,
+    marginTop: 2,
+  },
+  complaintDesc: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    lineHeight: 19,
+    marginTop: 8,
+  },
+  complaintActions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 12,
+  },
+  complaintBtn: {
+    flex: 1,
+    minHeight: 38,
+    borderRadius: Radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+  },
+  complaintBtnProgress: {
+    backgroundColor: Colors.accent,
+  },
+  complaintBtnDone: {
+    backgroundColor: Colors.success,
+  },
+  complaintBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
 });
