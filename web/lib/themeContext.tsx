@@ -13,6 +13,8 @@ interface PreferencesContextType {
   setAutoRefreshSec: (sec: number) => void;
   notificationsEnabled: boolean;
   setNotificationsEnabled: (val: boolean) => void;
+  voiceGuidanceEnabled: boolean;
+  setVoiceGuidanceEnabled: (val: boolean) => void;
 }
 
 const ThemeContext = createContext<PreferencesContextType | undefined>(undefined);
@@ -22,6 +24,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [compactView, setCompactViewState] = useState(false);
   const [autoRefreshSec, setAutoRefreshSecState] = useState(30);
   const [notificationsEnabled, setNotificationsEnabledState] = useState(true);
+  const [voiceGuidanceEnabled, setVoiceGuidanceEnabledState] = useState(true);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -42,6 +45,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     const savedNotif = localStorage.getItem('smkc_notifications');
     if (savedNotif !== null) {
       setNotificationsEnabledState(savedNotif === '1');
+    }
+
+    const savedVoice = localStorage.getItem('smkc_voice_guidance');
+    if (savedVoice !== null) {
+      setVoiceGuidanceEnabledState(savedVoice === '1');
     }
   }, []);
 
@@ -75,6 +83,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const setVoiceGuidanceEnabled = (val: boolean) => {
+    setVoiceGuidanceEnabledState(val);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('smkc_voice_guidance', val ? '1' : '0');
+    }
+  };
+
   return (
     <ThemeContext.Provider
       value={{
@@ -86,6 +101,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         setAutoRefreshSec,
         notificationsEnabled,
         setNotificationsEnabled,
+        voiceGuidanceEnabled,
+        setVoiceGuidanceEnabled,
       }}
     >
       {children}

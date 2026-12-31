@@ -17,6 +17,7 @@ import {
   LogOut,
   CheckCircle2,
   SlidersHorizontal,
+  Volume2,
 } from 'lucide-react';
 
 export default function SettingsPage() {
@@ -31,6 +32,8 @@ export default function SettingsPage() {
     setAutoRefreshSec,
     notificationsEnabled,
     setNotificationsEnabled,
+    voiceGuidanceEnabled,
+    setVoiceGuidanceEnabled,
   } = useTheme();
 
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
@@ -222,6 +225,31 @@ export default function SettingsPage() {
                 }`}
               >
                 {notificationsEnabled ? 'ON' : 'OFF'}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
+              <div className="flex items-center gap-2">
+                <Volume2 className="w-4 h-4 text-blue-600" />
+                <div>
+                  <p className="font-bold text-slate-800">Voice Assistance</p>
+                  <p className="text-slate-500">Enable or disable spoken voice guidance across the website</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !voiceGuidanceEnabled;
+                  setVoiceGuidanceEnabled(next);
+                  flashSaved(next ? 'Voice assistance enabled' : 'Voice assistance disabled');
+                }}
+                className={`px-3 py-1.5 rounded-full font-bold transition cursor-pointer ${
+                  voiceGuidanceEnabled
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-slate-200 text-slate-700'
+                }`}
+              >
+                {voiceGuidanceEnabled ? 'ON' : 'OFF'}
               </button>
             </div>
           </div>

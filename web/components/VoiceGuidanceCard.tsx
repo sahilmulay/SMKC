@@ -3,22 +3,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Volume2, Square, RotateCcw } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n';
-import { useAuth } from '@/lib/authContext';
+import { useTheme } from '@/lib/themeContext';
 import { VoiceContextKey, WEB_VOICE_MANIFEST } from '@/lib/voiceManifest';
 
 export function VoiceGuidanceCard({ contextKey }: { contextKey: VoiceContextKey }) {
   const { lang, t } = useLanguage();
-  const { hasRole } = useAuth();
+  const { voiceGuidanceEnabled } = useTheme();
   const [isPlaying, setIsPlaying] = useState(false);
   const [hasPlayedOnce, setHasPlayedOnce] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  const hideVoiceForWebRoles = hasRole(
-    'SUPERVISOR',
-    'SUPER_ADMIN',
-    'ADMIN',
-    'DEPARTMENT_OFFICER'
-  );
   const entry = WEB_VOICE_MANIFEST[lang]?.[contextKey] || WEB_VOICE_MANIFEST.en[contextKey];
 
   const stopAudio = () => {
@@ -34,9 +28,9 @@ export function VoiceGuidanceCard({ contextKey }: { contextKey: VoiceContextKey 
     stopAudio();
     setHasPlayedOnce(false);
     return () => stopAudio();
-  }, [lang, contextKey]);
+  }, [lang, contextKey, voiceGuidanceEnabled]);
 
-  if (hideVoiceForWebRoles) {
+  if (!voiceGuidanceEnabled) {
     return null;
   }
 
