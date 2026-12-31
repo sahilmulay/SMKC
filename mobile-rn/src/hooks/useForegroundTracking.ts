@@ -9,7 +9,7 @@ import { offlineQueue } from '../storage/offlineQueue';
 
 const MIN_SEND_INTERVAL_MS = 15_000;
 const WATCH_TIME_INTERVAL_MS = 30_000;
-const WATCH_DISTANCE_METERS = 20;
+const WATCH_DISTANCE_METERS = 15;
 
 export interface TrackingSyncState {
   pendingCount: number;
@@ -32,7 +32,7 @@ export function useForegroundTracking(
   const userId = options?.userId || '';
   const notificationTitle = options?.notificationTitle || 'SMKC GeoPresence Duty Active';
   const notificationBody =
-    options?.notificationBody || 'Recording 5-minute duty location updates.';
+    options?.notificationBody || 'Recording 30-second duty location updates.';
 
   const [pendingCount, setPendingCount] = useState(0);
   const [isBackgroundActive, setIsBackgroundActive] = useState(false);

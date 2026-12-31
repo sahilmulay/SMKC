@@ -117,7 +117,7 @@ describe('Phase 2: Offline Queue & Background Tracking', () => {
     expect(await offlineQueue.getPendingCount('emp-2')).toBe(1);
   });
 
-  test('starts 5-minute background tracking and cleanly tears down notification on stop', async () => {
+  test('starts 30-second background tracking and cleanly tears down notification on stop', async () => {
     (Location.hasStartedLocationUpdatesAsync as jest.Mock).mockResolvedValueOnce(false);
 
     const startRes = await startBackgroundTracking({
@@ -129,8 +129,8 @@ describe('Phase 2: Offline Queue & Background Tracking', () => {
     expect(Location.startLocationUpdatesAsync).toHaveBeenCalledWith(
       BACKGROUND_LOCATION_TASK,
       expect.objectContaining({
-        timeInterval: 300_000,
-        distanceInterval: 50,
+        timeInterval: 30_000,
+        distanceInterval: 15,
       })
     );
 

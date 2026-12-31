@@ -7,8 +7,8 @@ import { secureStorage } from '../storage/secureStorage';
 import { AppConfig } from '../config/appConfig';
 
 export const BACKGROUND_LOCATION_TASK = 'SMKC_BACKGROUND_LOCATION_TASK';
-export const TRACKING_INTERVAL_MS = 300_000; // 5 minutes
-export const TRACKING_DISTANCE_METERS = 50;
+export const TRACKING_INTERVAL_MS = 30_000; // 30 seconds
+export const TRACKING_DISTANCE_METERS = 15;
 
 export interface BackgroundTrackingResult {
   started: boolean;
@@ -106,7 +106,7 @@ export async function startBackgroundTracking(options: {
     }
 
     await Location.startLocationUpdatesAsync(BACKGROUND_LOCATION_TASK, {
-      accuracy: Location.Accuracy.Balanced,
+      accuracy: Location.Accuracy.High,
       timeInterval: TRACKING_INTERVAL_MS,
       distanceInterval: TRACKING_DISTANCE_METERS,
       deferredUpdatesInterval: TRACKING_INTERVAL_MS,

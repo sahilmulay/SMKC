@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { api, getGeofenceBadgeProps } from '@/lib/api';
 import { useAuth } from '@/lib/authContext';
@@ -55,6 +55,8 @@ export default function TrackingPage() {
 
   // Selected Employee & Trail
   const [selectedEmpId, setSelectedEmpId] = useState<string | null>(null);
+  const selectedEmpIdRef = useRef<string | null>(null);
+  selectedEmpIdRef.current = selectedEmpId;
   const [trail, setTrail] = useState<any[]>([]);
   const [loadingTrail, setLoadingTrail] = useState<boolean>(false);
   const [trailLoadedForEmpId, setTrailLoadedForEmpId] = useState<string | null>(null);
@@ -111,6 +113,15 @@ export default function TrackingPage() {
         departmentId: selectedDept || undefined,
       });
       setLiveStaff(data || []);
+
+      const activeEmpId = selectedEmpIdRef.current;
+      if (activeEmpId) {
+        const breadcrumbs = await api.tracking.getTrail(activeEmpId).catch(() => null);
+        if (breadcrumbs && selectedEmpIdRef.current === activeEmpId) {
+          setTrail(breadcrumbs);
+          setTrailLoadedForEmpId(activeEmpId);
+        }
+      }
     } catch (err: any) {
       setError(err.message || 'Error fetching live field positions.');
     } finally {
