@@ -46,15 +46,35 @@ export function CameraCaptureScreen({ isCheckIn, onClose }: Props) {
         setIsLoadingGps(false);
         return;
       }
-      const pos = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.High,
+      const lastKnown = await Location.getLastKnownPositionAsync({
+        maxAge: 120_000,
+      }).catch(() => null);
+      if (lastKnown) {
+        setCoords({
+          lat: lastKnown.coords.latitude,
+          lng: lastKnown.coords.longitude,
+          acc: lastKnown.coords.accuracy ?? 50,
+          isMock: Boolean(lastKnown.mocked),
+        });
+      }
+
+      const freshFixPromise = Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
       });
-      setCoords({
-        lat: pos.coords.latitude,
-        lng: pos.coords.longitude,
-        acc: pos.coords.accuracy ?? 25,
-        isMock: Boolean(pos.mocked),
-      });
+      const timeoutPromise = new Promise<null>((resolve) =>
+        setTimeout(() => resolve(null), 8000),
+      );
+      const pos = await Promise.race([freshFixPromise, timeoutPromise]);
+      if (pos) {
+        setCoords({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          acc: pos.coords.accuracy ?? 25,
+          isMock: Boolean(pos.mocked),
+        });
+      } else if (!lastKnown) {
+        setGpsError(t(language, 'gGpsOffText'));
+      }
     } catch {
       setGpsError(t(language, 'gGpsOffText'));
     } finally {
@@ -228,9 +248,11 @@ export function CameraCaptureScreen({ isCheckIn, onClose }: Props) {
           </View>
         )}
 
-        <View style={{ marginTop: 14 }}>
-          <NextStepGuidanceCard decision={decision} />
-        </View>
+        {role !== 'supervisor' ? (
+          <View style={{ marginTop: 14 }}>
+            <NextStepGuidanceCard decision={decision} />
+          </View>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

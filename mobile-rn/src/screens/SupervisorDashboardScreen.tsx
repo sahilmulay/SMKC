@@ -133,15 +133,6 @@ export function SupervisorDashboardScreen() {
     return () => clearInterval(timer);
   }, [attendance.status, activeTab, loadWardData, selectedEmpId]);
 
-  if (cameraMode !== 'none') {
-    return (
-      <CameraCaptureScreen
-        isCheckIn={cameraMode === 'checkin'}
-        onClose={() => setCameraMode('none')}
-      />
-    );
-  }
-
   const emp = user?.employee;
   const fullName = emp?.fullName || user?.fullName || user?.username || 'Supervisor';
   const wardNumber = emp?.wardNumber ?? '-';
@@ -196,6 +187,15 @@ export function SupervisorDashboardScreen() {
       }
     }
   }, [attendance.status, activeTab, selectedEmpId, allMapMarkers, selectStaffForMap]);
+
+  if (cameraMode !== 'none') {
+    return (
+      <CameraCaptureScreen
+        isCheckIn={cameraMode === 'checkin'}
+        onClose={() => setCameraMode('none')}
+      />
+    );
+  }
 
   const handleRefresh = () => {
     refreshAttendance();
