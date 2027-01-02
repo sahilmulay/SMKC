@@ -74,6 +74,7 @@ export default function DashboardOverviewPage() {
   const presentIds = new Set(allLive.map((p) => p.employee_id));
   const absentEmployees = allEmployees.filter((e) => !presentIds.has(e.id));
   const activeTrackingList = allLive.filter((p) => p.tracking_status === 'ACTIVE');
+  const stationaryStaff = allLive.filter((p) => p.stationary_flag);
   const insideList = allLive.filter((p) => p.geofence_status === 'INSIDE_WARD');
   const outsideList = allLive.filter((p) => p.geofence_status === 'OUTSIDE_WARD');
 
@@ -129,6 +130,21 @@ export default function DashboardOverviewPage() {
           <div>
             <p className="font-bold">{t('draftBannerTitle')}</p>
             <p className="text-amber-900 mt-0.5">{t('draftBannerBody')}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Stationary Alert Banner for Supervisors */}
+      {stationaryStaff.length > 0 && (
+        <div className="p-3.5 bg-rose-50 border border-rose-300 rounded-lg flex items-start gap-3 text-rose-950 text-xs">
+          <ShieldAlert className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-bold">Stationary Location Flag ({stationaryStaff.length} Staff)</p>
+            <p className="text-rose-900 mt-0.5">
+              {stationaryStaff
+                .map((s) => `${s.employee_name} (${s.stationary_minutes || 0} mins at same spot)`)
+                .join(' • ')}
+            </p>
           </div>
         </div>
       )}
@@ -232,12 +248,19 @@ export default function DashboardOverviewPage() {
                       </p>
                     </div>
                     <div className="text-right shrink-0">
-                      <span
-                        title={fallbackProps.label}
-                        className={`inline-block px-2.5 py-0.5 rounded border text-[11px] font-bold ${badge.cls}`}
-                      >
-                        {badge.label}
-                      </span>
+                      <div className="flex flex-wrap items-center justify-end gap-1">
+                        {staff.stationary_flag && (
+                          <span className="inline-block px-2 py-0.5 rounded border text-[10px] font-bold bg-rose-100 text-rose-900 border-rose-300">
+                            Stationary ({staff.stationary_minutes}m)
+                          </span>
+                        )}
+                        <span
+                          title={fallbackProps.label}
+                          className={`inline-block px-2.5 py-0.5 rounded border text-[11px] font-bold ${badge.cls}`}
+                        >
+                          {badge.label}
+                        </span>
+                      </div>
                       <p className="text-[11px] text-slate-600 mt-0.5">
                         {t('updatedAt')}: {staff.last_updated ? new Date(staff.last_updated).toLocaleTimeString() : '-'}
                       </p>

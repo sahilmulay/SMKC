@@ -67,5 +67,7 @@ export const config = {
     appLatestVersion: process.env.APP_LATEST_VERSION || '1.0.0',
     shiftStartTime: process.env.SHIFT_START_TIME || '09:00',
     gracePeriodMinutes: parseInt(process.env.GRACE_PERIOD_MINUTES || '15', 10),
+    stationaryMinutes: parseInt(process.env.STATIONARY_FLAG_MINUTES || '30', 10),
+    stationaryRadiusMeters: parseFloat(process.env.STATIONARY_RADIUS_METERS || '25.0'),
   },
 };

@@ -20,6 +20,7 @@ export default function WardsPage() {
   const { t } = useLanguage();
   const [wards, setWards] = useState<any[]>([]);
   const [supervisors, setSupervisors] = useState<any[]>([]);
+  const [allEmployees, setAllEmployees] = useState<any[]>([]);
   const [datasets, setDatasets] = useState<any[]>([]);
   const [geoJsonData, setGeoJsonData] = useState<any>(null);
   const [boundaryStatus, setBoundaryStatus] = useState<string>('DRAFT_POSITION_UNVERIFIED');
@@ -43,6 +44,7 @@ export default function WardsPage() {
         api.employees.list().catch(() => []),
       ]);
       setWards(list || []);
+      setAllEmployees(empList || []);
       setSupervisors((empList || []).filter((e: any) => e.is_supervisor === 1));
       setDatasets(datasetList || []);
       if (geojsonRes) {
@@ -154,46 +156,62 @@ export default function WardsPage() {
         ) : wards.length === 0 ? (
           <div className="col-span-full py-12 text-center text-slate-400 text-xs">No municipal wards found.</div>
         ) : (
-          wards.map((ward) => (
-            <div
-              key={ward.id}
-              className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-3 flex flex-col justify-between hover:border-sky-300 transition"
-            >
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="px-2.5 py-0.5 rounded bg-sky-100 text-sky-800 text-xs font-bold">
-                    Ward {ward.ward_number}
-                  </span>
-                  <span className="text-xs font-semibold text-slate-600">
-                    {ward.employee_count || 0} Staff
-                  </span>
+          wards.map((ward) => {
+            const wardSupCount = supervisors.filter((s) => s.ward_id === ward.id).length;
+            const wardEmpCount = allEmployees.filter((e) => e.ward_id === ward.id && e.is_supervisor !== 1).length;
+            return (
+              <div
+                key={ward.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => handleOpenBoundaryModal(ward)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleOpenBoundaryModal(ward);
+                  }
+                }}
+                className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-3 flex flex-col justify-between hover:border-blue-500 hover:shadow-md transition cursor-pointer"
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="px-2.5 py-0.5 rounded bg-sky-100 text-sky-800 text-xs font-bold">
+                      Ward {ward.ward_number}
+                    </span>
+                    <span className="text-xs font-semibold text-slate-600">
+                      {ward.employee_count || wardSupCount + wardEmpCount} Staff
+                    </span>
+                  </div>
+                  <h3 className="font-bold text-slate-900 text-base">{ward.name}</h3>
+                  <p className="text-xs text-slate-500 mt-1 line-clamp-2">{ward.description || 'No description provided.'}</p>
+                  <div className="mt-3 pt-3 border-t text-[11px] text-slate-500 space-y-1">
+                    <p><strong>Area:</strong> {ward.area_sq_km || '-'} sq. km</p>
+                    <p><strong>Supervisors:</strong> {wardSupCount} • <strong>Employees:</strong> {wardEmpCount}</p>
+                  </div>
                 </div>
-                <h3 className="font-bold text-slate-900 text-base">{ward.name}</h3>
-                <p className="text-xs text-slate-500 mt-1 line-clamp-2">{ward.description || 'No description provided.'}</p>
-                <div className="mt-3 pt-3 border-t text-[11px] text-slate-500 space-y-1">
-                  <p><strong>Area:</strong> {ward.area_sq_km || '-'} sq. km</p>
-                  <p><strong>Geofence Model:</strong> Multi-Point Polygon (Ray-Casting)</p>
-                </div>
-              </div>
 
-              <div className="pt-2">
-                <button
-                  onClick={() => handleOpenBoundaryModal(ward)}
-                  className="w-full py-1.5 bg-slate-50 hover:bg-slate-100 text-sky-700 font-semibold border border-slate-200 rounded text-xs flex items-center justify-center gap-1.5 transition"
-                >
-                  <Lock className="w-3.5 h-3.5 text-amber-600" />
-                  <span>View Ward Supervisor &amp; Details</span>
-                </button>
+                <div className="pt-2">
+                  <span className="w-full py-1.5 bg-slate-50 text-blue-700 font-semibold border border-slate-200 rounded text-xs flex items-center justify-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 text-amber-600" />
+                    <span>View Supervisor &amp; Employees →</span>
+                  </span>
+                </div>
               </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
 
       {/* View Boundary Modal (Immutable Versioned Protection) */}
       {showBoundaryModal && selectedWard && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full p-6 space-y-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          onClick={() => setShowBoundaryModal(false)}
+        >
+          <div
+            className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[88vh] overflow-y-auto p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between border-b pb-3">
               <div className="flex items-center gap-2">
                 <Lock className="w-5 h-5 text-amber-600" />
@@ -221,6 +239,49 @@ export default function WardsPage() {
                     </div>
                   ))
               )}
+            </div>
+
+            <div className="p-3 bg-slate-50 text-slate-900 border border-slate-200 rounded text-xs space-y-2">
+              {(() => {
+                const wardEmployees = allEmployees.filter(
+                  (e) => e.ward_id === selectedWard.id && e.is_supervisor !== 1
+                );
+                return (
+                  <>
+                    <p className="font-bold">
+                      Employees Under Ward {selectedWard.ward_number} ({wardEmployees.length})
+                    </p>
+                    {wardEmployees.length === 0 ? (
+                      <p className="text-[11px] text-slate-500">No field employees assigned to this ward.</p>
+                    ) : (
+                      <div className="overflow-x-auto bg-white border border-slate-200 rounded">
+                        <table className="w-full text-left border-collapse text-[11px]">
+                          <thead>
+                            <tr className="bg-slate-100 text-slate-700 font-bold border-b">
+                              <th className="py-1.5 px-2.5">ID</th>
+                              <th className="py-1.5 px-2.5">Name</th>
+                              <th className="py-1.5 px-2.5">Designation</th>
+                              <th className="py-1.5 px-2.5">Department</th>
+                              <th className="py-1.5 px-2.5">Phone</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {wardEmployees.map((emp) => (
+                              <tr key={emp.id}>
+                                <td className="py-1.5 px-2.5 font-mono font-semibold">{emp.employee_code}</td>
+                                <td className="py-1.5 px-2.5 font-bold text-slate-900">{emp.full_name}</td>
+                                <td className="py-1.5 px-2.5 text-slate-600">{emp.designation}</td>
+                                <td className="py-1.5 px-2.5 text-slate-600">{emp.department_name}</td>
+                                <td className="py-1.5 px-2.5 text-slate-600">{emp.phone || '-'}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
 
             <div className="p-3 bg-amber-50 text-amber-900 border border-amber-200 rounded text-xs flex items-start gap-2">

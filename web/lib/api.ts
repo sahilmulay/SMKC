@@ -384,21 +384,34 @@ class ApiClient {
       if (!res.ok) throw new Error(json.error?.message || 'Failed to load wards');
       return json.data;
     },
-    create: async (data: {
-      citizenName: string;
-      citizenPhone?: string;
-      wardId?: string;
-      category: string;
-      rating?: number | null;
-      description: string;
-    }) => {
+    create: async (
+      data:
+        | FormData
+        | {
+            citizenName: string;
+            citizenPhone?: string;
+            citizenAddress?: string;
+            wardId?: string;
+            category: string;
+            description: string;
+            slaHours?: number;
+          }
+    ) => {
+      const isForm = typeof FormData !== 'undefined' && data instanceof FormData;
       const res = await fetch(`${API_BASE_URL}/complaints`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
+        headers: isForm ? undefined : { 'Content-Type': 'application/json' },
+        body: isForm ? data : JSON.stringify(data),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error?.message || 'Failed to submit complaint');
+      return json.data;
+    },
+    photoUrl: (fileName: string) => `${API_BASE_URL}/complaints/photos/${encodeURIComponent(fileName)}`,
+    track: async (q: string) => {
+      const res = await fetch(`${API_BASE_URL}/complaints/track?q=${encodeURIComponent(q)}`);
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error?.message || 'Failed to track complaint');
       return json.data;
     },
     updateStatus: async (id: string, data: { status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED'; resolutionNotes?: string }) => {

@@ -61,10 +61,15 @@ export class AttendanceService {
 
     let checkInStatus: GeofenceStatus;
 
-    if (!boundaryEval.isEnforceable || !boundaryEval.dataset || boundaryEval.dataset.status !== 'ACTIVE') {
+    const strictDraftCheck = process.env.STRICT_WARD_CHECKIN === 'true';
+
+    if (
+      (!boundaryEval.isEnforceable || !boundaryEval.dataset || boundaryEval.dataset.status !== 'ACTIVE') &&
+      !strictDraftCheck
+    ) {
       // DRAFT_POSITION_UNVERIFIED or pending verification: cannot determine attendance or penalty
       checkInStatus = 'BOUNDARY_PENDING_VERIFICATION';
-    } else {
+    } else if (boundaryEval.points.length >= 3) {
       const geofenceResult = evaluateGeofenceStatus(
         { lat: params.latitude, lng: params.longitude },
         boundaryEval.points,
@@ -73,6 +78,15 @@ export class AttendanceService {
         config.tracking.minAccuracyMeters * 2
       );
       checkInStatus = geofenceResult.status;
+
+      if (checkInStatus === 'OUTSIDE_WARD') {
+        throw AppError.forbidden(
+          `Attendance denied: you must be inside your assigned Ward ${assignment.ward_number} boundary to check in.`,
+          'OUTSIDE_ASSIGNED_WARD'
+        );
+      }
+    } else {
+      checkInStatus = 'BOUNDARY_PENDING_VERIFICATION';
     }
 
     // Save selfie photograph

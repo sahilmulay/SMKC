@@ -60,6 +60,8 @@ export interface LiveTrackingStatus {
   last_updated: string;
   geofence_status: string;
   is_mock: number;
+  stationary_flag?: boolean;
+  stationary_minutes?: number;
 }
 
 export class TrackingRepository {
@@ -264,6 +266,16 @@ export class TrackingRepository {
 
     sql += ' ORDER BY e.first_name ASC';
     return await this.connection.query<LiveTrackingStatus>(sql, params);
+  }
+
+  async getLocationsForSession(trackingSessionId: string, limit = 30): Promise<LocationPoint[]> {
+    const sql = `
+      SELECT * FROM location_history
+      WHERE tracking_session_id = $1
+      ORDER BY device_timestamp DESC
+      LIMIT $2
+    `;
+    return await this.connection.query<LocationPoint>(sql, [trackingSessionId, limit]);
   }
 
   async getTrail(employeeId: string, dateStr: string): Promise<LocationPoint[]> {

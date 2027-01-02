@@ -300,6 +300,11 @@ export default function TrackingPage() {
                 </div>
 
                 <div className="space-y-1.5 border-t pt-2 text-slate-600">
+                  {selectedEmployeeData.stationary_flag && (
+                    <div className="p-2 rounded bg-rose-50 border border-rose-300 text-rose-900 font-bold text-[11px]">
+                      Stationary Flag: Same spot for {selectedEmployeeData.stationary_minutes || 0} mins
+                    </div>
+                  )}
                   <p><strong>Designation:</strong> {selectedEmployeeData.designation}</p>
                   <p><strong>Department:</strong> {selectedEmployeeData.department_name}</p>
                   <p><strong>Assigned Ward:</strong> Ward {selectedEmployeeData.ward_number}</p>
@@ -347,12 +352,19 @@ export default function TrackingPage() {
                     selectedEmpId === s.employee_id ? 'bg-sky-50 font-semibold' : ''
                   }`}
                 >
-                  <span className="truncate max-w-[130px]">{s.employee_name}</span>
-                  <span
-                    className={`w-2 h-2 rounded-full ${
-                      s.geofence_status === 'INSIDE_WARD' ? 'bg-emerald-500' : 'bg-rose-500'
-                    }`}
-                  />
+                  <span className="truncate max-w-[115px]">{s.employee_name}</span>
+                  <div className="flex items-center gap-1.5">
+                    {s.stationary_flag && (
+                      <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[9px] font-bold">
+                        {s.stationary_minutes}m
+                      </span>
+                    )}
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        s.geofence_status === 'INSIDE_WARD' ? 'bg-emerald-500' : 'bg-rose-500'
+                      }`}
+                    />
+                  </div>
                 </button>
               ))}
             </div>

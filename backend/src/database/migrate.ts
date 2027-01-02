@@ -59,6 +59,8 @@ export async function runMigrations(): Promise<void> {
           path.join(__dirname, 'migrations/004_task_photos.sql'),
           path.join(__dirname, 'migrations/006_citizen_complaints.sql'),
           path.join(__dirname, 'migrations/007_attendance_grace_period.sql'),
+          path.join(__dirname, 'migrations/008_complaint_sla_ticket.sql'),
+          path.join(__dirname, 'migrations/009_complaint_address_photo.sql'),
           ...(!config.isProduction
             ? [path.join(__dirname, 'migrations/005_dev_multiple_shifts.sql')]
             : []),
@@ -69,6 +71,8 @@ export async function runMigrations(): Promise<void> {
           path.join(__dirname, 'migrations/004_task_photos_sqlite.sql'),
           path.join(__dirname, 'migrations/006_citizen_complaints_sqlite.sql'),
           path.join(__dirname, 'migrations/007_attendance_grace_period_sqlite.sql'),
+          path.join(__dirname, 'migrations/008_complaint_sla_ticket_sqlite.sql'),
+          path.join(__dirname, 'migrations/009_complaint_address_photo_sqlite.sql'),
         ];
 
   for (const migrationFile of migrationFiles) {

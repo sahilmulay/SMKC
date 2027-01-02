@@ -254,4 +254,12 @@ export const apiClient = {
       body: JSON.stringify({ locations }),
     });
   },
+
+  async getComplaints(): Promise<Record<string, unknown>[]> {
+    return request('/complaints');
+  },
+
+  complaintPhotoUrl(fileName: string): string {
+    return `${AppConfig.baseUrl}/complaints/photos/${encodeURIComponent(fileName)}`;
+  },
 };

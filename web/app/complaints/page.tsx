@@ -4,11 +4,11 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/authContext';
+import { AuthComplaintPhoto } from '@/components/AuthComplaintPhoto';
 import {
   MessageSquareWarning,
   Plus,
   RefreshCw,
-  Star,
   X,
   AlertCircle,
   CheckCircle2,
@@ -45,6 +45,7 @@ export default function ComplaintsPage() {
 
   // Clickable summary card modal
   const [activeCardModal, setActiveCardModal] = useState<CardFilterKey | null>(null);
+  const [lightboxPhoto, setLightboxPhoto] = useState<{ url: string; label: string } | null>(null);
 
   // Add complaint modal
   const [showAdd, setShowAdd] = useState(false);
@@ -52,7 +53,6 @@ export default function ComplaintsPage() {
   const [citizenPhone, setCitizenPhone] = useState('');
   const [wardId, setWardId] = useState('');
   const [category, setCategory] = useState('CLEANLINESS');
-  const [rating, setRating] = useState<number>(5);
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -95,7 +95,6 @@ export default function ComplaintsPage() {
         citizenPhone: citizenPhone || undefined,
         wardId: wardId || undefined,
         category,
-        rating,
         description,
       });
       setShowAdd(false);
@@ -103,7 +102,6 @@ export default function ComplaintsPage() {
       setCitizenPhone('');
       setWardId('');
       setCategory('CLEANLINESS');
-      setRating(5);
       setDescription('');
       await fetchAll();
     } catch (err: any) {
@@ -136,10 +134,6 @@ export default function ComplaintsPage() {
   const openList = allComplaints.filter((c) => c.status === 'OPEN');
   const inProgressList = allComplaints.filter((c) => c.status === 'IN_PROGRESS');
   const resolvedList = allComplaints.filter((c) => c.status === 'RESOLVED');
-  const rated = allComplaints.filter((c) => typeof c.rating === 'number');
-  const avgRating = rated.length
-    ? (rated.reduce((sum, c) => sum + c.rating, 0) / rated.length).toFixed(1)
-    : '-';
 
   const displayedComplaints = statusFilter
     ? allComplaints.filter((c) => c.status === statusFilter)
@@ -180,7 +174,9 @@ export default function ComplaintsPage() {
             <span>Citizen Reviews &amp; Complaints</span>
           </h1>
           <p className="text-xs text-slate-600">
-            {isRestrictedSupervisor
+            {isSuperAdmin
+              ? 'Escalated complaints that were not resolved within their SLA time period'
+              : isRestrictedSupervisor
               ? 'Click any summary card to inspect citizen details for your assigned ward'
               : 'Track, review, and resolve citizen service feedback across SMKC wards'}
           </p>
@@ -315,6 +311,11 @@ export default function ComplaintsPage() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
+                    {c.ticket_number && (
+                      <span className="px-2 py-0.5 rounded bg-slate-900 text-white font-mono text-[10px] font-bold">
+                        {c.ticket_number}
+                      </span>
+                    )}
                     <span className="font-bold text-sm text-slate-900">{c.citizen_name}</span>
                     {c.citizen_phone && <span className="text-xs text-slate-500">({c.citizen_phone})</span>}
                     <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">
@@ -328,25 +329,19 @@ export default function ComplaintsPage() {
                     <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${statusBadge(c.status)}`}>
                       {c.status.replace(/_/g, ' ')}
                     </span>
+                    {c.is_escalated && (
+                      <span className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold">
+                        OVERDUE / ESCALATED
+                      </span>
+                    )}
                   </div>
                   <p className="text-[11px] text-slate-500 mt-0.5">
                     Submitted {new Date(c.created_at).toLocaleString()}
+                    {c.due_at && c.status !== 'RESOLVED' ? ` • SLA Due: ${new Date(c.due_at).toLocaleString()}` : ''}
                   </p>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  {typeof c.rating === 'number' && (
-                    <div className="flex items-center gap-0.5">
-                      {[1, 2, 3, 4, 5].map((n) => (
-                        <Star
-                          key={n}
-                          className={`w-3.5 h-3.5 ${
-                            n <= c.rating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'
-                          }`}
-                        />
-                      ))}
-                    </div>
-                  )}
                   {!isSuperAdmin && (
                     <button
                       type="button"
@@ -363,7 +358,24 @@ export default function ComplaintsPage() {
                 </div>
               </div>
 
+              {c.citizen_address && (
+                <p className="text-xs text-slate-600 flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                  <span><strong>Address:</strong> {c.citizen_address}</span>
+                </p>
+              )}
+
               <p className="text-xs text-slate-800 leading-relaxed">{c.description}</p>
+
+              {c.photo_path && (
+                <div className="pt-1">
+                  <AuthComplaintPhoto
+                    fileName={c.photo_path}
+                    label={`${c.ticket_number || 'Complaint'} Photo`}
+                    onPreview={(url, label) => setLightboxPhoto({ url, label })}
+                  />
+                </div>
+              )}
 
               {c.resolution_notes && (
                 <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900 flex items-start gap-2">
@@ -448,13 +460,26 @@ export default function ComplaintsPage() {
 
                     <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
                       <span><strong>Category:</strong> {c.category.replace(/_/g, ' ')}</span>
-                      <span><strong>Rating:</strong> {typeof c.rating === 'number' ? `${c.rating}/5 ★` : '-'}</span>
                       <span><strong>Submitted:</strong> {new Date(c.created_at).toLocaleString()}</span>
                     </div>
+
+                    {c.citizen_address && (
+                      <p className="text-[11px] text-slate-600">
+                        <strong>Address:</strong> {c.citizen_address}
+                      </p>
+                    )}
 
                     <p className="text-slate-800 bg-white border border-slate-200 rounded-lg p-2.5">
                       {c.description}
                     </p>
+
+                    {c.photo_path && (
+                      <AuthComplaintPhoto
+                        fileName={c.photo_path}
+                        label={`${c.ticket_number || 'Complaint'} Photo`}
+                        onPreview={(url, label) => setLightboxPhoto({ url, label })}
+                      />
+                    )}
 
                     {c.resolution_notes && (
                       <p className="text-emerald-800 text-[11px]">
@@ -541,21 +566,7 @@ export default function ComplaintsPage() {
                 </div>
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Rating</label>
-                <div className="flex gap-1">
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <button key={n} type="button" onClick={() => setRating(n)} className="p-1">
-                      <Star
-                        className={`w-5 h-5 ${
-                          n <= rating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'
-                        }`}
-                      />
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Review / Complaint Details</label>
+                <label className="block font-semibold text-slate-700 mb-1">Complaint Details</label>
                 <textarea
                   rows={3}
                   required
@@ -635,6 +646,23 @@ export default function ComplaintsPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Fullscreen Complaint Photo Lightbox */}
+      {lightboxPhoto && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setLightboxPhoto(null)}
+        >
+          <div className="max-w-xl w-full bg-white rounded-xl overflow-hidden shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="px-4 py-2.5 border-b flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-900">{lightboxPhoto.label}</span>
+              <button onClick={() => setLightboxPhoto(null)} className="text-slate-500 hover:text-slate-800">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <img src={lightboxPhoto.url} alt={lightboxPhoto.label} className="w-full max-h-[75vh] object-contain bg-slate-900" />
           </div>
         </div>
       )}

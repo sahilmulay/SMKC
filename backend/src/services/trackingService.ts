@@ -3,7 +3,7 @@ import { assignmentRepository } from '../repositories/assignmentRepository';
 import { wardRepository } from '../repositories/wardRepository';
 import { wardService } from './wardService';
 import { auditRepository } from '../repositories/auditRepository';
-import { evaluateGeofenceStatus, GeofenceStatus } from '../utils/geo';
+import { evaluateGeofenceStatus, GeofenceStatus, calculateHaversineDistance } from '../utils/geo';
 import { getIstDateString } from '../utils/istDate';
 import { config } from '../config';
 import { AppError } from '../utils/errors';
@@ -130,7 +130,53 @@ export class TrackingService {
   }
 
   async getLiveMap(filters?: { wardId?: string; departmentId?: string }): Promise<LiveTrackingStatus[]> {
-    return await trackingRepository.getLiveTracking(filters);
+    const staff = await trackingRepository.getLiveTracking(filters);
+    const thresholdMinutes = config.tracking.stationaryMinutes;
+    const radiusMeters = config.tracking.stationaryRadiusMeters;
+
+    await Promise.all(
+      staff.map(async (member) => {
+        try {
+          const points = await trackingRepository.getLocationsForSession(member.tracking_session_id, 30);
+          if (points.length < 2) {
+            member.stationary_flag = false;
+            member.stationary_minutes = 0;
+            return;
+          }
+
+          const latest = points[0];
+          const latestMs = new Date(latest.device_timestamp).getTime();
+          let oldestSameSpotMs = latestMs;
+
+          for (let i = 1; i < points.length; i++) {
+            const pt = points[i];
+            const dist = calculateHaversineDistance(
+              Number(latest.latitude),
+              Number(latest.longitude),
+              Number(pt.latitude),
+              Number(pt.longitude)
+            );
+            if (dist <= radiusMeters) {
+              const ptMs = new Date(pt.device_timestamp).getTime();
+              if (!Number.isNaN(ptMs) && ptMs < oldestSameSpotMs) {
+                oldestSameSpotMs = ptMs;
+              }
+            } else {
+              break;
+            }
+          }
+
+          const stationaryMins = Math.max(0, Math.round((latestMs - oldestSameSpotMs) / 60000));
+          member.stationary_minutes = stationaryMins;
+          member.stationary_flag = stationaryMins >= thresholdMinutes;
+        } catch {
+          member.stationary_flag = false;
+          member.stationary_minutes = 0;
+        }
+      })
+    );
+
+    return staff;
   }
 
   async getTrail(employeeId: string, dateStr?: string): Promise<LocationPoint[]> {
