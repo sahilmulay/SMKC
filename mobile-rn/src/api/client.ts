@@ -432,6 +432,10 @@ export const apiClient = {
     return request<CitizenComplaint[]>(`/complaints${query}`);
   },
 
+  getComplaintPhotoUrl(fileName: string): string {
+    return `${AppConfig.baseUrl}/complaints/photos/${encodeURIComponent(fileName)}`;
+  },
+
   async updateComplaintStatus(
     id: string,
     payload: { status: ComplaintStatus; resolutionNotes?: string | null }

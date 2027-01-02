@@ -76,6 +76,7 @@ export function SupervisorDashboardScreen() {
   const [expandedComplaints, setExpandedComplaints] = useState<Record<string, boolean>>({});
   const [lightboxPhoto, setLightboxPhoto] = useState<{
     fileName: string;
+    uri?: string;
     title: string;
     subtitle: string;
   } | null>(null);
@@ -563,6 +564,28 @@ export function SupervisorDashboardScreen() {
                       </TouchableOpacity>
                     ) : null}
 
+                    {c.photo_path ? (
+                      <TouchableOpacity
+                        activeOpacity={0.85}
+                        style={styles.complaintPhotoWrap}
+                        onPress={() =>
+                          setLightboxPhoto({
+                            fileName: c.photo_path!,
+                            uri: apiClient.getComplaintPhotoUrl(c.photo_path!),
+                            title: `${c.ticket_code || 'Complaint'} • ${c.citizen_name}`,
+                            subtitle: `Ward ${c.ward_number ?? wardNumber} • ${formatShortDateTime(c.created_at)}`,
+                          })
+                        }
+                      >
+                        <AuthTaskPhoto
+                          fileName={c.photo_path}
+                          uri={apiClient.getComplaintPhotoUrl(c.photo_path)}
+                          style={styles.complaintPhotoImg}
+                        />
+                        <Text style={styles.complaintPhotoCap}>Tap to view citizen photo</Text>
+                      </TouchableOpacity>
+                    ) : null}
+
                     {c.status !== 'RESOLVED' ? (
                       <View style={styles.complaintActions}>
                         {c.status === 'OPEN' ? (
@@ -1033,7 +1056,11 @@ export function SupervisorDashboardScreen() {
               </TouchableOpacity>
             </View>
             {lightboxPhoto ? (
-              <AuthTaskPhoto fileName={lightboxPhoto.fileName} style={styles.lightboxImg} />
+              <AuthTaskPhoto
+                fileName={lightboxPhoto.fileName}
+                uri={lightboxPhoto.uri}
+                style={styles.lightboxImg}
+              />
             ) : null}
           </View>
         </View>
@@ -1350,5 +1377,24 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: Colors.primary,
+  },
+  complaintPhotoWrap: {
+    marginTop: 10,
+    borderRadius: Radius.sm,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surfaceSubtle,
+  },
+  complaintPhotoImg: {
+    width: '100%',
+    height: 150,
+  },
+  complaintPhotoCap: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.primary,
+    paddingVertical: 6,
+    textAlign: 'center',
   },
 });

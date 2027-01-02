@@ -6,16 +6,18 @@ import { Colors } from '../theme/tokens';
 
 interface Props {
   fileName: string;
+  uri?: string;
   style?: StyleProp<ImageStyle>;
 }
 
-export function AuthTaskPhoto({ fileName, style }: Props) {
+export function AuthTaskPhoto({ fileName, uri, style }: Props) {
   const [token, setToken] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let mounted = true;
+    setFailed(false);
     secureStorage
       .getAccessToken()
       .then((t) => {
@@ -30,7 +32,7 @@ export function AuthTaskPhoto({ fileName, style }: Props) {
     return () => {
       mounted = false;
     };
-  }, [fileName]);
+  }, [fileName, uri]);
 
   if (!ready) {
     return <View style={[styles.placeholder, style]} />;
@@ -47,7 +49,7 @@ export function AuthTaskPhoto({ fileName, style }: Props) {
   return (
     <Image
       source={{
-        uri: apiClient.getTaskPhotoUrl(fileName),
+        uri: uri || apiClient.getTaskPhotoUrl(fileName),
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       }}
       style={style}

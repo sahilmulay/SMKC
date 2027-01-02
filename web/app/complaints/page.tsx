@@ -15,7 +15,63 @@ import {
   ExternalLink,
   Phone,
   MapPin,
+  Camera,
 } from 'lucide-react';
+
+function AuthComplaintImage({
+  src,
+  alt,
+  className,
+}: {
+  src: string;
+  alt: string;
+  className?: string;
+}) {
+  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    let createdUrl: string | null = null;
+    const token =
+      typeof window !== 'undefined' ? sessionStorage.getItem('smkc_access_token') : null;
+
+    fetch(src, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error('Failed to load image');
+        return res.blob();
+      })
+      .then((blob) => {
+        if (!active) return;
+        createdUrl = URL.createObjectURL(blob);
+        setObjectUrl(createdUrl);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+
+    return () => {
+      active = false;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [src]);
+
+  if (failed) {
+    return (
+      <div className="w-full h-full flex items-center justify-center text-xs text-slate-400">
+        Photo unavailable
+      </div>
+    );
+  }
+
+  if (!objectUrl) {
+    return <div className="w-full h-full animate-pulse bg-slate-200" />;
+  }
+
+  return <img src={objectUrl} alt={alt} className={className} />;
+}
 
 const CATEGORIES = [
   { value: 'CLEANLINESS', label: 'Cleanliness' },
@@ -42,6 +98,7 @@ export default function ComplaintsPage() {
   const [wardFilter, setWardFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [photoLightbox, setPhotoLightbox] = useState<{ url: string; title: string } | null>(null);
 
   // Clickable summary card modal
   const [activeCardModal, setActiveCardModal] = useState<CardFilterKey | null>(null);
@@ -365,6 +422,33 @@ export default function ComplaintsPage() {
 
               <p className="text-xs text-slate-800 leading-relaxed">{c.description}</p>
 
+              {c.photo_path && (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPhotoLightbox({
+                        url: api.complaints.photoUrl(c.photo_path),
+                        title: `${c.ticket_code || 'Complaint'} — ${c.citizen_name}`,
+                      })
+                    }
+                    className="group inline-flex flex-col items-start gap-1.5 rounded-lg border border-slate-200 bg-slate-50 p-2 hover:border-blue-400 transition cursor-pointer"
+                  >
+                    <div className="w-40 h-28 rounded overflow-hidden bg-slate-200">
+                      <AuthComplaintImage
+                        src={api.complaints.photoUrl(c.photo_path)}
+                        alt={`Photo from ${c.citizen_name}`}
+                        className="w-full h-full object-cover group-hover:scale-105 transition"
+                      />
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700">
+                      <Camera className="w-3.5 h-3.5" />
+                      View Citizen Photo
+                    </span>
+                  </button>
+                </div>
+              )}
+
               {c.resolution_notes && (
                 <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900 flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700" />
@@ -381,6 +465,36 @@ export default function ComplaintsPage() {
       </div>
 
       {/* Clickable Summary Card Details Modal */}
+      {photoLightbox && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/75 p-4"
+          onClick={() => setPhotoLightbox(null)}
+        >
+          <div
+            className="bg-white rounded-xl shadow-2xl max-w-2xl w-full overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900">{photoLightbox.title}</h3>
+              <button
+                type="button"
+                onClick={() => setPhotoLightbox(null)}
+                className="p-1 rounded hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="bg-slate-950 flex items-center justify-center max-h-[75vh]">
+              <AuthComplaintImage
+                src={photoLightbox.url}
+                alt={photoLightbox.title}
+                className="max-h-[75vh] w-auto object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
       {activeCardModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
