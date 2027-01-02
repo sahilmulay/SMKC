@@ -191,8 +191,11 @@ export default function WardsPage() {
                 <h3 className="font-bold text-slate-900 text-base">{ward.name}</h3>
                 <p className="text-xs text-slate-500 mt-1 line-clamp-2">{ward.description || 'No description provided.'}</p>
                 <div className="mt-3 pt-3 border-t text-[11px] text-slate-500 space-y-1">
+                  <p><strong>Population:</strong> {ward.population ? Number(ward.population).toLocaleString('en-IN') : '-'}</p>
                   <p><strong>Area:</strong> {ward.area_sq_km || '-'} sq. km</p>
-                  <p><strong>Geofence Model:</strong> Multi-Point Polygon (Ray-Casting)</p>
+                  {ward.locality && (
+                    <p className="line-clamp-2"><strong>Landmarks:</strong> {ward.locality}</p>
+                  )}
                 </div>
               </div>
 
@@ -228,6 +231,18 @@ export default function WardsPage() {
               <button onClick={() => setShowBoundaryModal(false)} className="text-slate-400 hover:text-slate-600">
                 <X className="w-5 h-5" />
               </button>
+            </div>
+
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded text-xs space-y-1">
+              <p className="font-bold text-slate-900">Official Ward Info (SMKC Notification 03/09/2025)</p>
+              <p className="text-slate-700">
+                <strong>Population:</strong> {selectedWard.population ? Number(selectedWard.population).toLocaleString('en-IN') : '-'}
+                {selectedWard.sc_pop != null ? ` • SC: ${Number(selectedWard.sc_pop).toLocaleString('en-IN')}` : ''}
+                {selectedWard.st_pop != null ? ` • ST: ${Number(selectedWard.st_pop).toLocaleString('en-IN')}` : ''}
+              </p>
+              {selectedWard.locality && (
+                <p className="text-slate-600"><strong>Key Landmarks:</strong> {selectedWard.locality}</p>
+              )}
             </div>
 
             <div className="p-3 bg-blue-50 text-blue-900 border border-blue-200 rounded text-xs space-y-1.5">
