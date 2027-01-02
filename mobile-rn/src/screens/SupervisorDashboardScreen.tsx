@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   Linking,
   Modal,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -13,6 +15,11 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
+import {
+  isBackgroundLocationGranted,
+  promptAllowAllTheTimeLocation,
+  promptDisableManageIfUnused,
+} from '../utils/androidPermissions';
 import { apiClient, CitizenComplaint, ComplaintStatus, TaskWorkLog } from '../api/client';
 import { AppHeader } from '../components/AppHeader';
 import { AuthTaskPhoto } from '../components/AuthTaskPhoto';
@@ -65,6 +72,7 @@ export function SupervisorDashboardScreen() {
   const [loadingComplaints, setLoadingComplaints] = useState(false);
   const [complaintFilter, setComplaintFilter] = useState<'ALL' | ComplaintStatus>('ALL');
   const [updatingComplaintId, setUpdatingComplaintId] = useState<string | null>(null);
+  const [bgLocGranted, setBgLocGranted] = useState(Platform.OS !== 'android');
   const [lightboxPhoto, setLightboxPhoto] = useState<{
     fileName: string;
     title: string;
@@ -127,8 +135,19 @@ export function SupervisorDashboardScreen() {
   }, []);
 
   useEffect(() => {
+    const syncBgPerm = () => {
+      if (Platform.OS === 'android') {
+        void isBackgroundLocationGranted().then(setBgLocGranted);
+      }
+    };
+    syncBgPerm();
+    void promptDisableManageIfUnused();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') syncBgPerm();
+    });
     void loadWardTasks();
     void loadWardComplaints();
+    return () => sub.remove();
   }, [loadWardTasks, loadWardComplaints]);
 
   useEffect(() => {
@@ -207,10 +226,16 @@ export function SupervisorDashboardScreen() {
   }, [attendance.status, activeTab, selectedEmpId, allMapMarkers, selectStaffForMap]);
 
   if (cameraMode !== 'none') {
+    const wasCheckIn = cameraMode === 'checkin';
     return (
       <CameraCaptureScreen
-        isCheckIn={cameraMode === 'checkin'}
-        onClose={() => setCameraMode('none')}
+        isCheckIn={wasCheckIn}
+        onClose={(didSubmit) => {
+          setCameraMode('none');
+          if (didSubmit && wasCheckIn && Platform.OS === 'android' && !bgLocGranted) {
+            void promptAllowAllTheTimeLocation(setBgLocGranted);
+          }
+        }}
       />
     );
   }
@@ -366,6 +391,17 @@ export function SupervisorDashboardScreen() {
               </TouchableOpacity>
             )}
           </SurfaceCard>
+
+          {Platform.OS === 'android' && !bgLocGranted ? (
+            <SurfaceCard
+              style={[styles.lockedCard, { borderColor: Colors.warningBorder, backgroundColor: Colors.warningBg }]}
+              onPress={() => void promptAllowAllTheTimeLocation(setBgLocGranted)}
+            >
+              <Text style={[styles.lockedText, { color: Colors.warning, fontWeight: '700' }]}>
+                Tap to set Location to "Allow all the time" for 30s background tracking
+              </Text>
+            </SurfaceCard>
+          ) : null}
 
           {!isTracking ? (
             <SurfaceCard style={styles.lockedCard}>
@@ -900,6 +936,40 @@ export function SupervisorDashboardScreen() {
               />
             </SurfaceCard>
           </View>
+
+          {Platform.OS === 'android' && (
+            <View style={styles.sectionBlock}>
+              <SectionHeader title={t(language, 'devicePermissionsLabel')} />
+              <SurfaceCard style={styles.groupedCard}>
+                <SettingsRow
+                  label='Location: "Allow all the time"'
+                  trailing={
+                    bgLocGranted ? (
+                      <StatusBadge label={t(language, 'grantedLabel')} tone="success" />
+                    ) : (
+                      <TouchableOpacity
+                        onPress={() => void promptAllowAllTheTimeLocation(setBgLocGranted)}
+                      >
+                        <Text style={{ color: Colors.primary, fontWeight: '700', fontSize: 13 }}>
+                          Set Now
+                        </Text>
+                      </TouchableOpacity>
+                    )
+                  }
+                />
+                <View style={styles.rowDivider} />
+                <SettingsRow
+                  label='Turn Off "Manage app if unused"'
+                  onPress={() => void promptDisableManageIfUnused({ force: true })}
+                  trailing={
+                    <Text style={{ color: Colors.primary, fontWeight: '700', fontSize: 13 }}>
+                      Open App Info
+                    </Text>
+                  }
+                />
+              </SurfaceCard>
+            </View>
+          )}
 
           <SurfaceCard style={[styles.groupedCard, { borderColor: Colors.dangerBorder }]}>
             <SettingsRow label={t(language, 'logoutBtn')} danger onPress={confirmLogout} />

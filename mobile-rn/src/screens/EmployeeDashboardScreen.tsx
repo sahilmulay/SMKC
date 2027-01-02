@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
+  AppState,
   Modal,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -14,6 +16,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
 import { useCameraPermissions } from 'expo-camera';
 import { useApp } from '../context/AppContext';
+import {
+  isBackgroundLocationGranted,
+  promptAllowAllTheTimeLocation,
+  promptDisableManageIfUnused,
+} from '../utils/androidPermissions';
 import { AppHeader } from '../components/AppHeader';
 import { NextStepGuidanceCard } from '../components/NextStepGuidanceCard';
 import {
@@ -70,6 +77,7 @@ export function EmployeeDashboardScreen() {
     subtitle: string;
   } | null>(null);
   const [locGranted, setLocGranted] = useState(true);
+  const [bgLocGranted, setBgLocGranted] = useState(Platform.OS !== 'android');
   const [camPermission, requestCamPermission] = useCameraPermissions();
 
   const loadMyTasks = React.useCallback(async () => {
@@ -85,17 +93,34 @@ export function EmployeeDashboardScreen() {
   }, []);
 
   useEffect(() => {
-    Location.getForegroundPermissionsAsync()
-      .then((res) => setLocGranted(res.status === 'granted'))
-      .catch(() => undefined);
+    const syncPermState = () => {
+      Location.getForegroundPermissionsAsync()
+        .then((res) => setLocGranted(res.status === 'granted'))
+        .catch(() => undefined);
+      if (Platform.OS === 'android') {
+        void isBackgroundLocationGranted().then(setBgLocGranted);
+      }
+    };
+    syncPermState();
+    void promptDisableManageIfUnused();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') syncPermState();
+    });
     void loadMyTasks();
+    return () => sub.remove();
   }, [loadMyTasks]);
 
   if (cameraMode !== 'none') {
+    const wasCheckIn = cameraMode === 'checkin';
     return (
       <CameraCaptureScreen
-        isCheckIn={cameraMode === 'checkin'}
-        onClose={() => setCameraMode('none')}
+        isCheckIn={wasCheckIn}
+        onClose={(didSubmit) => {
+          setCameraMode('none');
+          if (didSubmit && wasCheckIn && Platform.OS === 'android' && !bgLocGranted) {
+            void promptAllowAllTheTimeLocation(setBgLocGranted);
+          }
+        }}
       />
     );
   }
@@ -194,7 +219,9 @@ export function EmployeeDashboardScreen() {
           ) : null}
 
           {/* Actionable permissions alert only if missing */}
-          {(!locGranted || (camPermission && !camPermission.granted)) && (
+          {(!locGranted ||
+            (Platform.OS === 'android' && !bgLocGranted) ||
+            (camPermission && !camPermission.granted)) && (
             <SurfaceCard style={styles.permCard}>
               {!locGranted && (
                 <TouchableOpacity
@@ -206,6 +233,17 @@ export function EmployeeDashboardScreen() {
                 >
                   <Text style={styles.permLabel}>{t(language, 'gPermLocText')}</Text>
                   <Text style={styles.permAction}>{t(language, 'grantBtn')}</Text>
+                </TouchableOpacity>
+              )}
+              {Platform.OS === 'android' && !bgLocGranted && (
+                <TouchableOpacity
+                  onPress={() => void promptAllowAllTheTimeLocation(setBgLocGranted)}
+                  style={styles.permRow}
+                >
+                  <Text style={styles.permLabel}>
+                    Set Location to "Allow all the time" for 30s background duty tracking
+                  </Text>
+                  <Text style={styles.permAction}>Allow</Text>
                 </TouchableOpacity>
               )}
               {camPermission && !camPermission.granted && (
@@ -548,6 +586,31 @@ export function EmployeeDashboardScreen() {
                   )
                 }
               />
+              {Platform.OS === 'android' && (
+                <>
+                  <View style={styles.rowDivider} />
+                  <SettingsRow
+                    label='Location: "Allow all the time"'
+                    trailing={
+                      bgLocGranted ? (
+                        <StatusBadge label={t(language, 'grantedLabel')} tone="success" />
+                      ) : (
+                        <TouchableOpacity
+                          onPress={() => void promptAllowAllTheTimeLocation(setBgLocGranted)}
+                        >
+                          <Text style={styles.grantLink}>Set Now</Text>
+                        </TouchableOpacity>
+                      )
+                    }
+                  />
+                  <View style={styles.rowDivider} />
+                  <SettingsRow
+                    label='Turn Off "Manage app if unused"'
+                    onPress={() => void promptDisableManageIfUnused({ force: true })}
+                    trailing={<Text style={styles.grantLink}>Open App Info</Text>}
+                  />
+                </>
+              )}
               <View style={styles.rowDivider} />
               <SettingsRow
                 label={t(language, 'serverSettingsBtn')}

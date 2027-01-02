@@ -70,7 +70,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (today.status === 'PRESENT_TRACKING') {
         startBackgroundTracking({
           notificationTitle: 'SMKC GeoPresence Duty Active',
-          notificationBody: 'Recording 5-minute ward presence updates.',
+          notificationBody: 'Recording 30-second ward presence updates.',
         }).catch(() => undefined);
       } else {
         stopBackgroundTracking().catch(() => undefined);
