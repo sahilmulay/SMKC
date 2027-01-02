@@ -1,8 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Camera } from 'expo-camera';
 import * as Location from 'expo-location';
 import { Alert, Linking, Platform } from 'react-native';
 
 const MANAGE_UNUSED_PROMPT_KEY = 'smkc_manage_unused_prompted_v1';
+
+export interface PermissionAuditResult {
+  servicesEnabled: boolean;
+  foregroundGranted: boolean;
+  backgroundGranted: boolean;
+  cameraGranted: boolean;
+}
 
 export async function isBackgroundLocationGranted(): Promise<boolean> {
   try {
@@ -11,6 +19,107 @@ export async function isBackgroundLocationGranted(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+export async function promptEnableDeviceLocation(): Promise<boolean> {
+  try {
+    const enabled = await Location.hasServicesEnabledAsync();
+    if (enabled) return true;
+
+    if (Platform.OS === 'android') {
+      try {
+        await Location.enableNetworkProviderAsync();
+      } catch {
+        // User declined or provider prompt unavailable
+      }
+      const afterPrompt = await Location.hasServicesEnabledAsync();
+      if (afterPrompt) return true;
+    }
+
+    Alert.alert(
+      'Location (GPS) Is Turned Off',
+      'Please turn ON Location from your notification bar or Settings so SMKC GeoPresence can record attendance and duty tracking.',
+      [
+        { text: 'Not Now', style: 'cancel' },
+        {
+          text: 'Location Settings',
+          onPress: () => {
+            if (Platform.OS === 'android') {
+              void Linking.sendIntent('android.settings.LOCATION_SOURCE_SETTINGS').catch(() =>
+                Linking.openSettings()
+              );
+            } else {
+              void Linking.openSettings();
+            }
+          },
+        },
+      ]
+    );
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export async function auditAndPromptPermissions(): Promise<PermissionAuditResult> {
+  const [servicesEnabled, fg, bg, cam] = await Promise.all([
+    Location.hasServicesEnabledAsync().catch(() => true),
+    Location.getForegroundPermissionsAsync().catch(() => ({ status: 'undetermined' })),
+    Platform.OS === 'android'
+      ? Location.getBackgroundPermissionsAsync().catch(() => ({ status: 'undetermined' }))
+      : Promise.resolve({ status: 'granted' }),
+    Camera.getCameraPermissionsAsync().catch(() => ({ status: 'undetermined' })),
+  ]);
+
+  const result: PermissionAuditResult = {
+    servicesEnabled,
+    foregroundGranted: fg.status === 'granted',
+    backgroundGranted: bg.status === 'granted',
+    cameraGranted: cam.status === 'granted',
+  };
+
+  if (!result.servicesEnabled) {
+    await promptEnableDeviceLocation();
+    return result;
+  }
+
+  if (!result.foregroundGranted) {
+    const req = await Location.requestForegroundPermissionsAsync().catch(() => null);
+    result.foregroundGranted = req?.status === 'granted';
+    if (!result.foregroundGranted) {
+      Alert.alert(
+        'Location Permission Required',
+        'SMKC GeoPresence needs Location permission to verify attendance and duty tracking.',
+        [
+          { text: 'Not Now', style: 'cancel' },
+          { text: 'Open App Info', onPress: () => void Linking.openSettings() },
+        ]
+      );
+      return result;
+    }
+  }
+
+  if (!result.cameraGranted) {
+    const reqCam = await Camera.requestCameraPermissionsAsync().catch(() => null);
+    result.cameraGranted = reqCam?.status === 'granted';
+    if (!result.cameraGranted) {
+      Alert.alert(
+        'Camera Permission Required',
+        'SMKC GeoPresence needs Camera permission for check-in and check-out photos.',
+        [
+          { text: 'Not Now', style: 'cancel' },
+          { text: 'Open App Info', onPress: () => void Linking.openSettings() },
+        ]
+      );
+      return result;
+    }
+  }
+
+  if (Platform.OS === 'android' && !result.backgroundGranted) {
+    await promptAllowAllTheTimeLocation();
+  }
+
+  return result;
 }
 
 export async function promptAllowAllTheTimeLocation(

@@ -16,9 +16,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
 import {
-  isBackgroundLocationGranted,
+  auditAndPromptPermissions,
   promptAllowAllTheTimeLocation,
   promptDisableManageIfUnused,
+  promptEnableDeviceLocation,
 } from '../utils/androidPermissions';
 import { apiClient, CitizenComplaint, ComplaintStatus, TaskWorkLog } from '../api/client';
 import { AppHeader } from '../components/AppHeader';
@@ -73,6 +74,7 @@ export function SupervisorDashboardScreen() {
   const [complaintFilter, setComplaintFilter] = useState<'ALL' | ComplaintStatus>('ALL');
   const [updatingComplaintId, setUpdatingComplaintId] = useState<string | null>(null);
   const [bgLocGranted, setBgLocGranted] = useState(Platform.OS !== 'android');
+  const [gpsServicesOn, setGpsServicesOn] = useState(true);
   const [lightboxPhoto, setLightboxPhoto] = useState<{
     fileName: string;
     title: string;
@@ -135,15 +137,20 @@ export function SupervisorDashboardScreen() {
   }, []);
 
   useEffect(() => {
-    const syncBgPerm = () => {
-      if (Platform.OS === 'android') {
-        void isBackgroundLocationGranted().then(setBgLocGranted);
-      }
+    let lastAuditAt = 0;
+    const runAudit = () => {
+      const now = Date.now();
+      if (now - lastAuditAt < 3000) return;
+      lastAuditAt = now;
+      void auditAndPromptPermissions().then((res) => {
+        setGpsServicesOn(res.servicesEnabled);
+        setBgLocGranted(res.backgroundGranted);
+      });
     };
-    syncBgPerm();
+    runAudit();
     void promptDisableManageIfUnused();
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') syncBgPerm();
+      if (state === 'active') runAudit();
     });
     void loadWardTasks();
     void loadWardComplaints();
@@ -391,6 +398,17 @@ export function SupervisorDashboardScreen() {
               </TouchableOpacity>
             )}
           </SurfaceCard>
+
+          {!gpsServicesOn ? (
+            <SurfaceCard
+              style={[styles.lockedCard, { borderColor: Colors.dangerBorder, backgroundColor: Colors.dangerBg }]}
+              onPress={() => void promptEnableDeviceLocation().then((on) => setGpsServicesOn(on))}
+            >
+              <Text style={[styles.lockedText, { color: Colors.danger, fontWeight: '700' }]}>
+                Device Location (GPS) is OFF. Tap here to turn Location ON.
+              </Text>
+            </SurfaceCard>
+          ) : null}
 
           {Platform.OS === 'android' && !bgLocGranted ? (
             <SurfaceCard

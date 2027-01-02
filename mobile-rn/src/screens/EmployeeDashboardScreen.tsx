@@ -17,9 +17,10 @@ import * as Location from 'expo-location';
 import { useCameraPermissions } from 'expo-camera';
 import { useApp } from '../context/AppContext';
 import {
-  isBackgroundLocationGranted,
+  auditAndPromptPermissions,
   promptAllowAllTheTimeLocation,
   promptDisableManageIfUnused,
+  promptEnableDeviceLocation,
 } from '../utils/androidPermissions';
 import { AppHeader } from '../components/AppHeader';
 import { NextStepGuidanceCard } from '../components/NextStepGuidanceCard';
@@ -78,6 +79,7 @@ export function EmployeeDashboardScreen() {
   } | null>(null);
   const [locGranted, setLocGranted] = useState(true);
   const [bgLocGranted, setBgLocGranted] = useState(Platform.OS !== 'android');
+  const [gpsServicesOn, setGpsServicesOn] = useState(true);
   const [camPermission, requestCamPermission] = useCameraPermissions();
 
   const loadMyTasks = React.useCallback(async () => {
@@ -93,18 +95,21 @@ export function EmployeeDashboardScreen() {
   }, []);
 
   useEffect(() => {
-    const syncPermState = () => {
-      Location.getForegroundPermissionsAsync()
-        .then((res) => setLocGranted(res.status === 'granted'))
-        .catch(() => undefined);
-      if (Platform.OS === 'android') {
-        void isBackgroundLocationGranted().then(setBgLocGranted);
-      }
+    let lastAuditAt = 0;
+    const runAudit = () => {
+      const now = Date.now();
+      if (now - lastAuditAt < 3000) return;
+      lastAuditAt = now;
+      void auditAndPromptPermissions().then((res) => {
+        setGpsServicesOn(res.servicesEnabled);
+        setLocGranted(res.foregroundGranted);
+        setBgLocGranted(res.backgroundGranted);
+      });
     };
-    syncPermState();
+    runAudit();
     void promptDisableManageIfUnused();
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') syncPermState();
+      if (state === 'active') runAudit();
     });
     void loadMyTasks();
     return () => sub.remove();
@@ -219,10 +224,24 @@ export function EmployeeDashboardScreen() {
           ) : null}
 
           {/* Actionable permissions alert only if missing */}
-          {(!locGranted ||
+          {(!gpsServicesOn ||
+            !locGranted ||
             (Platform.OS === 'android' && !bgLocGranted) ||
             (camPermission && !camPermission.granted)) && (
             <SurfaceCard style={styles.permCard}>
+              {!gpsServicesOn && (
+                <TouchableOpacity
+                  onPress={() =>
+                    void promptEnableDeviceLocation().then((on) => setGpsServicesOn(on))
+                  }
+                  style={styles.permRow}
+                >
+                  <Text style={styles.permLabel}>
+                    Device Location (GPS) is turned off in notification bar
+                  </Text>
+                  <Text style={styles.permAction}>Turn On</Text>
+                </TouchableOpacity>
+              )}
               {!locGranted && (
                 <TouchableOpacity
                   onPress={async () => {
