@@ -72,6 +72,7 @@ export function EmployeeDashboardScreen() {
   } | null>(null);
   const [myTasks, setMyTasks] = useState<TaskWorkLog[]>([]);
   const [loadingTasks, setLoadingTasks] = useState(false);
+  const [, setDayTick] = useState(0);
   const [lightboxPhoto, setLightboxPhoto] = useState<{
     fileName: string;
     title: string;
@@ -115,6 +116,16 @@ export function EmployeeDashboardScreen() {
     return () => sub.remove();
   }, [activeTab, cameraMode, lightboxPhoto, taskCamera]);
 
+  useEffect(() => {
+    const now = new Date();
+    const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+    const msUntilMidnight = Math.max(1000, nextMidnight - now.getTime() + 500);
+    const timer = setTimeout(() => {
+      setDayTick((v) => v + 1);
+    }, msUntilMidnight);
+    return () => clearTimeout(timer);
+  }, []);
+
   if (cameraMode !== 'none') {
     return (
       <CameraCaptureScreen
@@ -146,6 +157,18 @@ export function EmployeeDashboardScreen() {
   const wardName = emp?.wardName ?? '';
   const isTracking = attendance.status === 'PRESENT_TRACKING';
   const isCheckedOut = attendance.status === 'CHECKED_OUT';
+
+  const nowDate = new Date();
+  const startOfTodayMs = new Date(
+    nowDate.getFullYear(),
+    nowDate.getMonth(),
+    nowDate.getDate()
+  ).getTime();
+  const endOfTodayMs = startOfTodayMs + 24 * 60 * 60 * 1000;
+  const todayTasks = myTasks.filter((task) => {
+    const ts = new Date(task.before_captured_at).getTime();
+    return Number.isFinite(ts) && ts >= startOfTodayMs && ts < endOfTodayMs;
+  });
 
   const decision = evaluateGuidance({
     userId: user?.id,
@@ -396,13 +419,13 @@ export function EmployeeDashboardScreen() {
                 </View>
               )}
 
-              {myTasks.length === 0 ? (
+              {todayTasks.length === 0 ? (
                 <Text style={styles.workEmptyText}>
                   {t(language, 'workPhotosEmpty')}
                 </Text>
               ) : (
                 <View style={styles.taskList}>
-                  {myTasks.slice(0, 10).map((task) => {
+                  {todayTasks.slice(0, 10).map((task) => {
                     const isCompleted = task.status === 'COMPLETED' && !!task.after_photo_path;
                     return (
                       <View key={task.id} style={styles.taskItem}>
