@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
+  BackHandler,
   Modal,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -31,6 +33,10 @@ import { AppLang, LANGUAGE_LABELS, t, translateBoundaryStatus } from '../i18n/tr
 import { Colors, Radius } from '../theme/tokens';
 import { apiClient, TaskWorkLog } from '../api/client';
 import { AuthTaskPhoto } from '../components/AuthTaskPhoto';
+import {
+  promptBackgroundLocationSettings,
+  promptBatteryOptimizationSettings,
+} from '../utils/androidPermissions';
 import { CameraCaptureScreen } from './CameraCaptureScreen';
 import { TaskCameraScreen } from './TaskCameraScreen';
 
@@ -50,7 +56,9 @@ export function EmployeeDashboardScreen() {
     refreshAttendance,
     justCheckedIn,
     pendingSyncCount,
+    pendingPhotoCount,
     isSyncingOffline,
+    bgTrackingReason,
     syncOfflineQueue,
     logout,
   } = useApp();
@@ -90,6 +98,22 @@ export function EmployeeDashboardScreen() {
       .catch(() => undefined);
     void loadMyTasks();
   }, [loadMyTasks]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (cameraMode !== 'none' || taskCamera) return false;
+      if (lightboxPhoto) {
+        setLightboxPhoto(null);
+        return true;
+      }
+      if (activeTab !== 'dashboard') {
+        setActiveTab('dashboard');
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [activeTab, cameraMode, lightboxPhoto, taskCamera]);
 
   if (cameraMode !== 'none') {
     return (
@@ -305,18 +329,51 @@ export function EmployeeDashboardScreen() {
             )}
           </SurfaceCard>
 
+          {/* Android Background Location & Battery Guidance */}
+          {isTracking && Platform.OS === 'android' && bgTrackingReason === 'BACKGROUND_PERMISSION_REQUIRED' ? (
+            <SurfaceCard style={styles.bgPromptCard}>
+              <Text style={styles.bgPromptTitle}>{t(language, 'bgPermDialogTitle')}</Text>
+              <Text style={styles.bgPromptDesc}>{t(language, 'bgTrackingForegroundOnly')}</Text>
+              <View style={styles.bgPromptActions}>
+                <TouchableOpacity
+                  style={styles.bgPromptPrimary}
+                  onPress={async () => {
+                    try {
+                      const res = await Location.requestBackgroundPermissionsAsync();
+                      if (res.status !== 'granted') {
+                        promptBackgroundLocationSettings(language);
+                      } else {
+                        await refreshAttendance();
+                      }
+                    } catch {
+                      promptBackgroundLocationSettings(language);
+                    }
+                  }}
+                >
+                  <Text style={styles.bgPromptPrimaryText}>{t(language, 'grantBgLocationBtn')}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.bgPromptSecondary}
+                  onPress={() => promptBatteryOptimizationSettings(language)}
+                >
+                  <Text style={styles.bgPromptSecondaryText}>{t(language, 'batterySettingsBtn')}</Text>
+                </TouchableOpacity>
+              </View>
+            </SurfaceCard>
+          ) : null}
+
           <View style={{ marginTop: 14 }}>
             <NextStepGuidanceCard decision={decision} />
           </View>
 
           {/* Before & After Work Photos Section */}
           <View style={{ marginTop: 18 }}>
-            <SectionHeader title="Before & After Work Photos" />
+            <SectionHeader title={t(language, 'workPhotosTitle')} />
             <SurfaceCard style={styles.workCard}>
               <View style={styles.workHeaderRow}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.workSubtitle}>
-                    Upload Before Work photo when starting a task, and After Work photo when done. Visible to your Ward Supervisor.
+                    {t(language, 'workPhotosDesc')}
                   </Text>
                 </View>
               </View>
@@ -327,21 +384,21 @@ export function EmployeeDashboardScreen() {
                   onPress={() => setTaskCamera({ mode: 'before' })}
                   style={styles.workPrimaryBtn}
                 >
-                  <Text style={styles.workPrimaryBtnText}>+ Upload Before Work Photo</Text>
+                  <Text style={styles.workPrimaryBtnText}>{t(language, 'uploadBeforeBtn')}</Text>
                 </TouchableOpacity>
               ) : (
                 <View style={styles.workLockedBox}>
                   <Text style={styles.workLockedText}>
                     {isCheckedOut
-                      ? 'Shift completed. Work photo uploads are closed for today.'
-                      : 'Check in for today’s shift to upload Before & After work photos.'}
+                      ? t(language, 'workPhotosClosedShift')
+                      : t(language, 'workPhotosNeedCheckIn')}
                   </Text>
                 </View>
               )}
 
               {myTasks.length === 0 ? (
                 <Text style={styles.workEmptyText}>
-                  No work photos uploaded yet.
+                  {t(language, 'workPhotosEmpty')}
                 </Text>
               ) : (
                 <View style={styles.taskList}>
@@ -354,7 +411,7 @@ export function EmployeeDashboardScreen() {
                             {task.task_title}
                           </Text>
                           <StatusBadge
-                            label={isCompleted ? 'Completed' : 'Pending After'}
+                            label={isCompleted ? t(language, 'taskCompletedBadge') : t(language, 'taskPendingBadge')}
                             tone={isCompleted ? 'success' : 'warning'}
                           />
                         </View>
@@ -366,13 +423,15 @@ export function EmployeeDashboardScreen() {
                             onPress={() =>
                               setLightboxPhoto({
                                 fileName: task.before_photo_path,
-                                title: `Before: ${task.task_title}`,
-                                subtitle: `Captured ${formatTime(task.before_captured_at)}`,
+                                title: `${t(language, 'beforeTag')}: ${task.task_title}`,
+                                subtitle: formatTime(task.before_captured_at),
                               })
                             }
                           >
                             <AuthTaskPhoto fileName={task.before_photo_path} style={styles.taskThumb} />
-                            <Text style={styles.taskPhotoTag}>BEFORE • {formatTime(task.before_captured_at)}</Text>
+                            <Text style={styles.taskPhotoTag}>
+                              {t(language, 'beforeTag')} • {formatTime(task.before_captured_at)}
+                            </Text>
                           </TouchableOpacity>
 
                           {task.after_photo_path ? (
@@ -382,17 +441,19 @@ export function EmployeeDashboardScreen() {
                               onPress={() =>
                                 setLightboxPhoto({
                                   fileName: task.after_photo_path!,
-                                  title: `After: ${task.task_title}`,
-                                  subtitle: `Captured ${formatTime(task.after_captured_at)}`,
+                                  title: `${t(language, 'afterTag')}: ${task.task_title}`,
+                                  subtitle: formatTime(task.after_captured_at),
                                 })
                               }
                             >
                               <AuthTaskPhoto fileName={task.after_photo_path} style={styles.taskThumb} />
-                              <Text style={styles.taskPhotoTag}>AFTER • {formatTime(task.after_captured_at)}</Text>
+                              <Text style={styles.taskPhotoTag}>
+                                {t(language, 'afterTag')} • {formatTime(task.after_captured_at)}
+                              </Text>
                             </TouchableOpacity>
                           ) : (
                             <View style={[styles.taskPhotoBox, styles.taskPhotoPending]}>
-                              <Text style={styles.taskPendingLabel}>After Photo Pending</Text>
+                              <Text style={styles.taskPendingLabel}>{t(language, 'afterPendingLabel')}</Text>
                               {isTracking ? (
                                 <TouchableOpacity
                                   style={styles.afterBtn}
@@ -404,7 +465,7 @@ export function EmployeeDashboardScreen() {
                                     })
                                   }
                                 >
-                                  <Text style={styles.afterBtnText}>+ After Photo</Text>
+                                  <Text style={styles.afterBtnText}>{t(language, 'addAfterPhotoBtn')}</Text>
                                 </TouchableOpacity>
                               ) : null}
                             </View>
@@ -423,15 +484,17 @@ export function EmployeeDashboardScreen() {
               <View style={styles.permRow}>
                 <Text style={styles.syncText}>
                   {isSyncingOffline
-                    ? 'Syncing offline updates...'
-                    : `${pendingSyncCount} offline update(s) queued`}
+                    ? t(language, 'syncingUpdates')
+                    : `${pendingSyncCount} ${t(language, 'offlineUpdatesQueued')}${
+                        pendingPhotoCount > 0 ? ` (${t(language, 'queuedPhotosLabel')}: ${pendingPhotoCount})` : ''
+                      }`}
                 </Text>
                 <TouchableOpacity
                   disabled={isSyncingOffline}
                   onPress={() => syncOfflineQueue()}
                 >
                   <Text style={styles.permAction}>
-                    {isSyncingOffline ? '...' : 'Sync Now'}
+                    {isSyncingOffline ? '...' : t(language, 'syncNowBtn')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -548,6 +611,21 @@ export function EmployeeDashboardScreen() {
                   )
                 }
               />
+              {Platform.OS === 'android' ? (
+                <>
+                  <View style={styles.rowDivider} />
+                  <SettingsRow
+                    label={t(language, 'grantBgLocationBtn')}
+                    onPress={() => promptBackgroundLocationSettings(language)}
+                  />
+                  <View style={styles.rowDivider} />
+                  <SettingsRow
+                    label={t(language, 'batterySettingsBtn')}
+                    sublabel={t(language, 'batteryOptHint')}
+                    onPress={() => promptBatteryOptimizationSettings(language)}
+                  />
+                </>
+              ) : null}
               <View style={styles.rowDivider} />
               <SettingsRow
                 label={t(language, 'serverSettingsBtn')}
@@ -590,7 +668,7 @@ export function EmployeeDashboardScreen() {
                 <Text style={styles.lightboxSub}>{lightboxPhoto?.subtitle}</Text>
               </View>
               <TouchableOpacity onPress={() => setLightboxPhoto(null)} style={styles.lightboxClose}>
-                <Text style={styles.lightboxCloseText}>Close</Text>
+                <Text style={styles.lightboxCloseText}>{t(language, 'closeBtn')}</Text>
               </TouchableOpacity>
             </View>
             {lightboxPhoto ? (
@@ -818,4 +896,31 @@ const styles = StyleSheet.create({
   },
   lightboxCloseText: { fontSize: 12, fontWeight: '700', color: Colors.textPrimary },
   lightboxImg: { width: '100%', height: 380, backgroundColor: '#0F172A' },
+  bgPromptCard: {
+    marginTop: 14,
+    padding: 14,
+    backgroundColor: Colors.warningBg,
+    borderColor: Colors.warningBorder,
+  },
+  bgPromptTitle: { fontSize: 13, fontWeight: '700', color: Colors.warning },
+  bgPromptDesc: { fontSize: 12, color: Colors.textSecondary, marginTop: 4, lineHeight: 17 },
+  bgPromptActions: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  bgPromptPrimary: {
+    flex: 1,
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.sm,
+    paddingVertical: 9,
+    alignItems: 'center',
+  },
+  bgPromptPrimaryText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+  bgPromptSecondary: {
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    alignItems: 'center',
+  },
+  bgPromptSecondaryText: { color: Colors.textPrimary, fontSize: 12, fontWeight: '700' },
 });

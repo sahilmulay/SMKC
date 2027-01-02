@@ -93,14 +93,18 @@ export function useForegroundTracking(
     let subscription: Location.LocationSubscription | null = null;
     let fallbackTimer: ReturnType<typeof setInterval> | null = null;
 
-    const sendCoords = async (coords: Location.LocationObjectCoords, timestampMs?: number) => {
+    const sendCoords = async (
+      coords: Location.LocationObjectCoords,
+      timestampMs?: number,
+      isMock?: boolean
+    ) => {
       if (cancelled || !userId) return;
       const now = Date.now();
       if (now - lastSentAtRef.current < MIN_SEND_INTERVAL_MS) return;
       lastSentAtRef.current = now;
 
       try {
-        const res = await recordAndSyncLocation(userId, coords, timestampMs);
+        const res = await recordAndSyncLocation(userId, coords, timestampMs, isMock);
         if (!cancelled) setPendingCount(res.pendingCount);
       } catch {
         await refreshPending();
@@ -121,7 +125,7 @@ export function useForegroundTracking(
         const current = await Location.getCurrentPositionAsync({
           accuracy: Location.Accuracy.Balanced,
         });
-        await sendCoords(current.coords, current.timestamp);
+        await sendCoords(current.coords, current.timestamp, Boolean(current.mocked));
 
         if (cancelled) return;
 
@@ -132,7 +136,7 @@ export function useForegroundTracking(
             distanceInterval: WATCH_DISTANCE_METERS,
           },
           (loc) => {
-            void sendCoords(loc.coords, loc.timestamp);
+            void sendCoords(loc.coords, loc.timestamp, Boolean(loc.mocked));
           }
         );
 
@@ -142,7 +146,7 @@ export function useForegroundTracking(
             const loc = await Location.getCurrentPositionAsync({
               accuracy: Location.Accuracy.Balanced,
             });
-            await sendCoords(loc.coords, loc.timestamp);
+            await sendCoords(loc.coords, loc.timestamp, Boolean(loc.mocked));
           } catch {
             // ignore
           }

@@ -15,7 +15,6 @@ import {
   MessageSquareWarning,
   Search,
   ArrowRight,
-  MapPin,
 } from 'lucide-react';
 
 export default function LoginPage() {
@@ -111,16 +110,6 @@ export default function LoginPage() {
               <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-blue-200/80">
                 Public Services
               </p>
-              <Link
-                href="/availability"
-                className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 transition text-xs font-semibold"
-              >
-                <span className="flex items-center gap-2.5">
-                  <MapPin className="w-4 h-4 text-sky-300" />
-                  Ward Service Availability
-                </span>
-                <ArrowRight className="w-3.5 h-3.5 opacity-80" />
-              </Link>
               <Link
                 href="/feedback"
                 className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 transition text-xs font-semibold"

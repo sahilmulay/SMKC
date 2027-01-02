@@ -318,9 +318,11 @@ export const apiClient = {
 
   async sendLocationBatch(
     locations: Array<{
+      id?: string;
       latitude: number;
       longitude: number;
       accuracy: number;
+      isMock?: boolean;
       timestamp: string;
     }>
   ): Promise<{ ingestedCount?: number }> {

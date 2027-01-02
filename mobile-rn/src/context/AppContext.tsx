@@ -21,7 +21,9 @@ interface AppContextValue {
   attendanceError: string | null;
   justCheckedIn: boolean;
   pendingSyncCount: number;
+  pendingPhotoCount: number;
   isSyncingOffline: boolean;
+  bgTrackingReason: string | null;
   setLanguage: (lang: AppLang) => Promise<void>;
   toggleMute: () => Promise<void>;
   updateServerUrl: (url: string) => Promise<void>;
@@ -54,11 +56,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [attendanceError, setAttendanceError] = useState<string | null>(null);
   const [justCheckedIn, setJustCheckedIn] = useState(false);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [pendingPhotoCount, setPendingPhotoCount] = useState(0);
   const [isSyncingOffline, setIsSyncingOffline] = useState(false);
+  const [bgTrackingReason, setBgTrackingReason] = useState<string | null>(null);
 
   const refreshPendingSyncCount = useCallback(async () => {
-    const count = await offlineQueue.getPendingCount(user?.id);
-    setPendingSyncCount(count);
+    const [locCount, photoCount] = await Promise.all([
+      offlineQueue.getPendingCount(user?.id),
+      offlineQueue.getPendingPhotoCount(user?.id),
+    ]);
+    setPendingPhotoCount(photoCount);
+    setPendingSyncCount(locCount + photoCount);
   }, [user?.id]);
 
   const refreshAttendance = useCallback(async () => {
@@ -71,8 +79,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         startBackgroundTracking({
           notificationTitle: 'SMKC GeoPresence Duty Active',
           notificationBody: 'Recording 5-minute ward presence updates.',
-        }).catch(() => undefined);
+        })
+          .then((res) => setBgTrackingReason(res.started ? null : res.reason || null))
+          .catch(() => undefined);
       } else {
+        setBgTrackingReason(null);
         stopBackgroundTracking().catch(() => undefined);
       }
     } catch (err) {
@@ -87,14 +98,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (isSyncingOffline) return;
     setIsSyncingOffline(true);
     try {
+      const photoRes = await offlineQueue.flushPhotoQueue(user?.id);
       await offlineQueue.flushOfflineQueue(user?.id);
+      if (photoRes.syncedCount > 0 && user?.employee) {
+        await refreshAttendance().catch(() => undefined);
+      }
     } catch {
       // Remain queued until connectivity improves
     } finally {
       await refreshPendingSyncCount();
       setIsSyncingOffline(false);
     }
-  }, [isSyncingOffline, refreshPendingSyncCount, user?.id]);
+  }, [isSyncingOffline, refreshAttendance, refreshPendingSyncCount, user?.employee, user?.id]);
 
   useEffect(() => {
     (async () => {
@@ -243,7 +258,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         attendanceError,
         justCheckedIn,
         pendingSyncCount,
+        pendingPhotoCount,
         isSyncingOffline,
+        bgTrackingReason,
         setLanguage,
         toggleMute,
         updateServerUrl,
