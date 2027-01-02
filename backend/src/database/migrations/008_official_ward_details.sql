@@ -57,7 +57,7 @@ WHERE ward_number = 6;
 
 UPDATE wards SET
   name = 'Miraj Mala, Government Milk Dairy',
-  locality = 'Miraj Mala, Government Milk Dairy, Hindu Dharm Shala, Church, Power House, Shivshankar Talkies, Market Yard, Sangli Ves, Shivaji Road, Ambedkar Udyan, Zari Bag, Raman Mala Vasahat, Gulabrao Patil Medical College, Bharat Petroleum, Indian Oil, Siddhi Vinayak Cancer Hospital, Maniknagar, Samatanagar',
+  locality = 'Miraj Mala, Govt. Milk Dairy, Hindu Dharm Shala, Power House, Shivshankar Talkies, Market Yard, Sangli Ves, Shivaji Road, Ambedkar Udyan, Zari Bag, Raman Mala, Gulabrao Patil Medical College, Siddhi Vinayak Cancer Hospital, Maniknagar, Samatanagar',
   description = '4 Councilors • Miraj Mala, Govt. Milk Dairy, Market Yard, Sangli Ves, Shivaji Road, Ambedkar Udyan, Gulabrao Patil Medical College, Siddhi Vinayak Cancer Hospital, Maniknagar, Samatanagar.',
   population = 24105,
   sc_pop = 4604,
@@ -66,7 +66,7 @@ WHERE ward_number = 7;
 
 UPDATE wards SET
   name = 'Wanlesswadi, Vijaynagar East-West',
-  locality = 'Wanlesswadi, Vijaynagar East-West, Sainik Nagar, Vikas Colony, Willingdon College, Wanless Chest Hospital, Bharati Hospital, Vinayak Nagar, Ganganagar, Ashtvinayak Nagar, Kranti Sinh Nana Patil Society, Ambedkar Society, Gurukripa Colony, Ajantha Colony, MSEB Office, SMKC Kupwad Divisional Office',
+  locality = 'Wanlesswadi, Vijaynagar East-West, Sainik Nagar, Vikas Colony, Willingdon College, Wanless Chest Hospital, Bharati Hospital, Vinayak Nagar, Ganganagar, Ashtvinayak Nagar, Kranti Sinh Nana Patil Society, Ambedkar Society, Gurukripa Colony, MSEB Office',
   description = '4 Councilors • Wanlesswadi, Vijaynagar East-West, Willingdon College, Wanless Chest Hospital, Bharati Hospital, Vinayak Nagar, Ganganagar, MSEB Office, SMKC Kupwad Divisional Office.',
   population = 25596,
   sc_pop = 4661,
@@ -75,7 +75,7 @@ WHERE ward_number = 8;
 
 UPDATE wards SET
   name = 'Sahyadri Nagar',
-  locality = 'Market Yard Vasant Colony, Guest House, Saraswatinagar, Police Headquarter, Sahyadri Nagar, Manisha State Bank Colony, Classic Park, Jawahar Housing Society, Gandhi Colony, Rajivnagar, Samarath Colony, Abhaynagar, Samadhan Colony, Geeta Sai Colony, Arwade Park, Anand Park',
+  locality = 'Market Yard Vasant Colony, Guest House, Saraswatinagar, Police Headquarter, Sahyadri Nagar, State Bank Colony, Classic Park, Jawahar Housing Society, Gandhi Colony, Rajivnagar, Samarath Colony, Abhaynagar, Samadhan Colony, Geeta Sai Colony, Arwade Park',
   description = '4 Councilors • Market Yard Vasant Colony, Saraswatinagar, Police Headquarter, Sahyadri Nagar, Classic Park, Gandhi Colony, Rajivnagar, Abhaynagar, Arwade Park, Anand Park.',
   population = 28268,
   sc_pop = 2527,
@@ -84,7 +84,7 @@ WHERE ward_number = 9;
 
 UPDATE wards SET
   name = 'Sangli Timber Area',
-  locality = 'Sangli Timber Area, Shivaji Stadium, North Shivaji Nagar, Amrai, Circuit House, Mira Housing Society, Ratanshi Nagar, Sanjay Gandhi Vasahat, Rajshri Shahu Colony, Bhimnagar, Gokulnagar, Bal Hanuman Colony, Sarvoday Colony, Makadwade Vasahat, Remand Home, Mali Galli, Rajmata Gruhnirman Society, Shiv Chhatrapati Colony, Ekta Colony, South Kalanagar, New Railway Station Slum',
+  locality = 'Sangli Timber Area, Shivaji Stadium, North Shivaji Nagar, Amrai, Circuit House, Mira Housing Society, Ratanshi Nagar, Sanjay Gandhi Vasahat, Rajshri Shahu Colony, Bhimnagar, Gokulnagar, Bal Hanuman Colony, Sarvoday Colony, Ekta Colony, South Kalanagar',
   description = '4 Councilors • Sangli Timber Area, Shivaji Stadium, North Shivaji Nagar, Amrai, Circuit House, Ratanshi Nagar, Bhimnagar, Gokulnagar, South Kalanagar.',
   population = 25781,
   sc_pop = 6180,
@@ -165,7 +165,7 @@ WHERE ward_number = 18;
 
 UPDATE wards SET
   name = 'Government Colony, Wanlesswadi South Part',
-  locality = 'S.T. Colony, MSEB Colony, Khare Club House, Walchand College, Swapnanagari, Sahyog Nagar, Vrundavan Villas, Vidhata Colony, Hasani Ashram, Nana Patil Nagar, Nagraj Colony, Suraj Nagar, Bhave Colony, Bethalhem Nagar, Samata Nagar, Laxmi Nagar, Central Warehouse',
+  locality = 'S.T. Colony, MSEB Colony, Khare Club House, Walchand College, Swapnanagari, Sahyog Nagar, Vrundavan Villas, Vidhata Colony, Hasani Ashram, Nana Patil Nagar, Nagraj Colony, Suraj Nagar, Bhave Colony, Bethalhem Nagar, Samata Nagar, Central Warehouse',
   description = '4 Councilors • S.T. Colony, MSEB Colony, Walchand College, Swapnanagari, Sahyog Nagar, Nana Patil Nagar, Samata Nagar, Central Warehouse.',
   population = 24182,
   sc_pop = 3789,
