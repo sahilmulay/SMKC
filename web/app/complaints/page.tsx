@@ -109,7 +109,6 @@ export default function ComplaintsPage() {
   const [citizenPhone, setCitizenPhone] = useState('');
   const [wardId, setWardId] = useState('');
   const [category, setCategory] = useState('CLEANLINESS');
-  const [rating, setRating] = useState<number>(5);
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -152,7 +151,6 @@ export default function ComplaintsPage() {
         citizenPhone: citizenPhone || undefined,
         wardId: wardId || undefined,
         category,
-        rating,
         description,
       });
       setShowAdd(false);
@@ -160,7 +158,6 @@ export default function ComplaintsPage() {
       setCitizenPhone('');
       setWardId('');
       setCategory('CLEANLINESS');
-      setRating(5);
       setDescription('');
       await fetchAll();
     } catch (err: any) {
@@ -652,20 +649,6 @@ export default function ComplaintsPage() {
                       </option>
                     ))}
                   </select>
-                </div>
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Rating</label>
-                <div className="flex gap-1">
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <button key={n} type="button" onClick={() => setRating(n)} className="p-1">
-                      <Star
-                        className={`w-5 h-5 ${
-                          n <= rating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'
-                        }`}
-                      />
-                    </button>
-                  ))}
                 </div>
               </div>
               <div>
