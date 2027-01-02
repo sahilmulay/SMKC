@@ -204,6 +204,8 @@ const STRINGS: Record<AppLang, Record<string, string>> = {
     captureFailed: 'Camera capture failed. Please retry.',
     locPermWorkError: 'Location permission is required to tag work photos.',
     gpsFetchWorkError: 'Unable to get GPS location. Please enable Location and retry.',
+    readMoreBtn: 'Read more',
+    showLessBtn: 'Show less',
   },
   mr: {
     appTitle: 'SMKC जिओप्रेझेन्स',
@@ -402,6 +404,8 @@ const STRINGS: Record<AppLang, Record<string, string>> = {
     captureFailed: 'कॅमेरा फोटो काढता आला नाही. पुन्हा प्रयत्न करा.',
     locPermWorkError: 'कामाच्या फोटोंसाठी लोकेशन परवानगी आवश्यक आहे.',
     gpsFetchWorkError: 'GPS लोकेशन मिळाले नाही. लोकेशन सुरू करून पुन्हा प्रयत्न करा.',
+    readMoreBtn: 'अधिक वाचा',
+    showLessBtn: 'कमी दाखवा',
   },
   kn: {
     appTitle: 'SMKC ಜಿಯೋಪ್ರೆಸೆನ್ಸ್',
@@ -600,6 +604,8 @@ const STRINGS: Record<AppLang, Record<string, string>> = {
     captureFailed: 'ಕ್ಯಾಮೆರಾ ಫೋಟೋ ವಿಫಲವಾಗಿದೆ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
     locPermWorkError: 'ಕೆಲಸದ ಫೋಟೋಗಳಿಗೆ ಸ್ಥಳ ಅನುಮತಿ ಅಗತ್ಯವಿದೆ.',
     gpsFetchWorkError: 'GPS ಸ್ಥಳ ಪಡೆಯಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಸ್ಥಳ ಸಕ್ರಿಯಗೊಳಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+    readMoreBtn: 'ಇನ್ನಷ್ಟು ಓದಿ',
+    showLessBtn: 'ಕಡಿಮೆ ತೋರಿಸಿ',
   },
 };
 

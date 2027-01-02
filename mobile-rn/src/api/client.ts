@@ -59,6 +59,31 @@ export interface TaskWorkLog {
   ward_name?: string | null;
 }
 
+export type ComplaintStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED';
+
+export interface CitizenComplaint {
+  id: string;
+  ticket_code: string | null;
+  citizen_name: string;
+  citizen_phone: string | null;
+  ward_id: string | null;
+  category: string;
+  rating: number | null;
+  description: string;
+  photo_path: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  status: ComplaintStatus;
+  resolution_notes: string | null;
+  resolved_by: string | null;
+  resolved_at: string | null;
+  created_at: string;
+  updated_at: string;
+  ward_number?: number | null;
+  ward_name?: string | null;
+  resolver_name?: string | null;
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -400,5 +425,20 @@ export const apiClient = {
     } as unknown as Blob);
 
     return uploadMultipart<TaskWorkLog>(`/tasks/${encodeURIComponent(params.taskId)}/after`, form);
+  },
+
+  async getComplaints(filters?: { status?: string }): Promise<CitizenComplaint[]> {
+    const query = filters?.status ? `?status=${encodeURIComponent(filters.status)}` : '';
+    return request<CitizenComplaint[]>(`/complaints${query}`);
+  },
+
+  async updateComplaintStatus(
+    id: string,
+    payload: { status: ComplaintStatus; resolutionNotes?: string | null }
+  ): Promise<CitizenComplaint> {
+    return request<CitizenComplaint>(`/complaints/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
   },
 };
