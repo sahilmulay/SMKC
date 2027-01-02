@@ -23,6 +23,8 @@ export interface TrailPoint {
   longitude: number;
   accuracy?: number;
   device_timestamp?: string;
+  attendance_status?: string;
+  check_out_time?: string | null;
 }
 
 interface Props {
@@ -204,26 +206,65 @@ const LEAFLET_HTML = `<!DOCTYPE html>
           return {
             lat: Number(p.latitude),
             lng: Number(p.longitude),
-            ts: p.device_timestamp
+            ts: p.device_timestamp,
+            status: p.attendance_status,
+            checkOutTime: p.check_out_time
           };
         }).filter(function(p) { return isFinite(p.lat) && isFinite(p.lng); });
 
         if (validTrail.length > 1) {
           var latlngs = validTrail.map(function(p) { return [p.lat, p.lng]; });
-          L.polyline(latlngs, { color: '#D97706', weight: 4, opacity: 0.9, dashArray: '6, 5' }).addTo(trailLayer);
+          L.polyline(latlngs, { color: '#FFFFFF', weight: 8, opacity: 0.85, lineCap: 'round', lineJoin: 'round' }).addTo(trailLayer);
+          L.polyline(latlngs, { color: '#1D4ED8', weight: 5, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(trailLayer);
         }
-        validTrail.forEach(function(pt, i) {
-          var isFirst = i === 0;
-          var isLast = i === validTrail.length - 1;
-          var wpColor = isFirst ? '#15803D' : (isLast ? '#1D4ED8' : '#D97706');
-          L.circleMarker([pt.lat, pt.lng], {
-            radius: (isFirst || isLast) ? 6 : 4,
+
+        function distM(aLat, aLng, bLat, bLng) {
+          var R = 6371000;
+          var dLat = (bLat - aLat) * Math.PI / 180;
+          var dLng = (bLng - aLng) * Math.PI / 180;
+          var a = Math.sin(dLat/2)*Math.sin(dLat/2) +
+            Math.cos(aLat*Math.PI/180)*Math.cos(bLat*Math.PI/180)*Math.sin(dLng/2)*Math.sin(dLng/2);
+          return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        function addDot(lat, lng, color, radius, title) {
+          var m = L.circleMarker([lat, lng], {
+            radius: radius,
             color: '#FFFFFF',
-            fillColor: wpColor,
+            fillColor: color,
             fillOpacity: 1,
             weight: 2
-          }).addTo(trailLayer);
-        });
+          });
+          if (title) m.bindPopup('<b>' + title + '</b>');
+          m.addTo(trailLayer);
+        }
+
+        if (validTrail.length > 0) {
+          addDot(validTrail[0].lat, validTrail[0].lng, '#16A34A', 7, 'Check-In');
+
+          var startIdx = 0;
+          for (var i = 1; i <= validTrail.length; i++) {
+            var isEnd = i === validTrail.length;
+            var anchor = validTrail[startIdx];
+            var curr = isEnd ? null : validTrail[i];
+            var inside = curr && distM(anchor.lat, anchor.lng, curr.lat, curr.lng) <= 35;
+            if (!inside) {
+              var lastPt = validTrail[i - 1];
+              var t0 = anchor.ts ? new Date(anchor.ts).getTime() : NaN;
+              var t1 = lastPt.ts ? new Date(lastPt.ts).getTime() : NaN;
+              if (isFinite(t0) && isFinite(t1) && (t1 - t0) > 300000) {
+                var mins = Math.round((t1 - t0) / 60000);
+                addDot(anchor.lat, anchor.lng, '#D97706', 6, 'Stopped ' + mins + ' min');
+              }
+              startIdx = i;
+            }
+          }
+
+          var last = validTrail[validTrail.length - 1];
+          if (last.status === 'CHECKED_OUT' || last.checkOutTime) {
+            addDot(last.lat, last.lng, '#DC2626', 7, 'Check-Out');
+          }
+        }
 
         if (!hasFitted && bounds.length > 0) {
           if (bounds.length === 1) {

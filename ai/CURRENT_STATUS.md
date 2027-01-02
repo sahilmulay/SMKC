@@ -1,6 +1,6 @@
 # GeoPresence: Current Status
-**Last Updated**: 2026-11-21
-**Current Phase**: Phase 10 – Official SMKC 20-Ward Layer & Versioned Boundary Architecture (COMPLETED)
+**Last Updated**: 2027-01-02
+**Current Phase**: Phase 11 – Expo React Native (`mobile-rn`), Railway Deployment, Live GIS & Citizen Portal (ACTIVE)
 
 ---
 
@@ -74,3 +74,20 @@
 - `tests/attendance_tracking.test.ts`: 13/13 tests passed (Selfie check-in, 5-min batch, geofencing, checkout)
 - `tests/reports.test.ts`: 5/5 tests passed (Streaming PDF and Excel workbooks)
 - **Total Passing Tests**: 51/51 (100% pass rate).
+
+---
+
+### Phase 11 Updates (React Native `mobile-rn`, Web & Backend)
+- [x] **Expo React Native Rebuild (`mobile-rn/`)**:
+  - [x] Kept legacy Flutter `mobile/` intact as fallback; active mobile app is `mobile-rn/` (React Native `0.88.2`, Expo `~58.1.4`, TypeScript).
+  - [x] Secure JWT token storage in `expo-secure-store` (no password persistence), configurable server URL, English / Marathi / Kannada localization + voice guidance (for field employees only).
+  - [x] **30-second GPS tracking** (`backgroundTracking.ts`, `useForegroundTracking.ts`) with SQLite offline queue (`offlineQueue.ts`), offline photo queue, and image compression.
+  - [x] **Startup & Resume Permission Audit** (`androidPermissions.ts`): checks Android device GPS toggle (`hasServicesEnabledAsync`), Foreground/Camera permissions, **"Allow all the time"** background location, and **"Manage app if unused"** / Battery Optimization settings.
+  - [x] **Supervisor Mobile Console**: Ward-scoped Live GIS map, Before/After Work Photos verification, and Ward-scoped **Citizen Complaints & Reviews** (`OPEN` / `IN_PROGRESS` / `RESOLVED` + photo preview).
+- [x] **Web Dashboard & Public Portal (`web/`)**:
+  - [x] Live GIS Map auto-refreshes all active `S`/`E` markers and the selected worker's trail without resetting zoom.
+  - [x] Solid blue route trails with **Green** Check-In dot, **Amber** stop markers (>5 min within 35m), and **Red** Check-Out dot.
+  - [x] Public `/availability` (ward-level service status, privacy-safe) and `/feedback` (citizen complaint submission & ticket tracking).
+- [x] **Backend & Official 20-Ward Data (`backend/`)**:
+  - [x] Official SMKC Annexure-9 (03/09/2025) ward names, populations, SC/ST demographics, and landmarks applied via `008_official_ward_details.sql` while keeping `bd-smkc-approx-2025` as `DRAFT_POSITION_UNVERIFIED`.
+  - [x] Single-device active session enforcement, 12-hour time formatting, and Railway + GitHub Actions EAS Update CI/CD.

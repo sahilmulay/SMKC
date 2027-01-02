@@ -16,6 +16,8 @@ export interface LocationPoint {
   is_mock: number;
   sync_status: string;
   created_at: string;
+  attendance_status?: string;
+  check_out_time?: string | null;
 }
 
 export interface GeofenceEvent {
@@ -293,7 +295,7 @@ export class TrackingRepository {
 
   async getTrail(employeeId: string, dateStr: string): Promise<LocationPoint[]> {
     const sql = `
-      SELECT lh.*
+      SELECT lh.*, a.status AS attendance_status, a.check_out_time
       FROM location_history lh
       JOIN attendance a ON lh.attendance_id = a.id
       WHERE lh.employee_id = $1 AND a.attendance_date = $2

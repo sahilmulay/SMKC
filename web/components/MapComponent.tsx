@@ -37,6 +37,8 @@ export interface TrailPoint {
   longitude: number;
   accuracy?: number;
   device_timestamp: string;
+  attendance_status?: string;
+  check_out_time?: string | null;
 }
 
 interface MapProps {
@@ -206,7 +208,7 @@ export default function MapComponent({
       });
     }
 
-    // 2. Draw Historical Breadcrumb Trail (polyline + numbered waypoint markers)
+    // 2. Draw Historical Breadcrumb Trail (solid blue line + Check-In green, Stops >5m amber, Check-Out red)
     if (selectedTrail && selectedTrail.length > 0) {
       const validPoints = selectedTrail.filter(
         (p) => Number.isFinite(Number(p.latitude)) && Number.isFinite(Number(p.longitude))
@@ -221,12 +223,15 @@ export default function MapComponent({
           color: '#ffffff',
           weight: 8,
           opacity: 0.9,
+          lineCap: 'round',
+          lineJoin: 'round',
         });
         const polyline = L.polyline(trailCoords, {
-          color: '#d97706',
+          color: '#1d4ed8',
           weight: 5,
           opacity: 0.95,
-          dashArray: '8, 6',
+          lineCap: 'round',
+          lineJoin: 'round',
         });
         polyline.bindPopup(
           `<strong>Recorded Duty Trail</strong><br/>${validPoints.length} GPS breadcrumb points`
@@ -235,40 +240,113 @@ export default function MapComponent({
         layerGroup.addLayer(polyline);
       }
 
-      validPoints.forEach((p, idx) => {
-        const isFirst = idx === 0;
-        const isLast = idx === validPoints.length - 1;
-        const color = isFirst ? '#15803d' : isLast ? '#1d4ed8' : '#d97706';
-        const label = isFirst
-          ? 'Start / Check-In'
-          : isLast
-          ? 'Latest Breadcrumb'
-          : `Waypoint #${idx + 1}`;
-        const tsText = p.device_timestamp
-          ? new Date(p.device_timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })
+      const toRad = (deg: number) => (deg * Math.PI) / 180;
+      const distMeters = (lat1: number, lng1: number, lat2: number, lng2: number) => {
+        const R = 6371000;
+        const dLat = toRad(lat2 - lat1);
+        const dLng = toRad(lng2 - lng1);
+        const a =
+          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      };
+
+      const formatTime = (iso?: string) =>
+        iso
+          ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })
           : 'Unknown';
 
-        const waypoint = L.circleMarker([Number(p.latitude), Number(p.longitude)], {
-          radius: isFirst || isLast ? 8 : 6,
+      const addTrailDot = (
+        lat: number,
+        lng: number,
+        color: string,
+        radius: number,
+        title: string,
+        bodyHtml: string
+      ) => {
+        const marker = L.circleMarker([lat, lng], {
+          radius,
           color: '#ffffff',
           weight: 2,
           fillColor: color,
           fillOpacity: 0.95,
         });
-
-        waypoint.bindPopup(`
+        marker.bindPopup(`
           <div style="font-family: sans-serif; font-size: 12px; min-width: 170px;">
-            <strong style="color: ${color};">#${idx + 1} • ${label}</strong>
+            <strong style="color: ${color};">${title}</strong>
             <hr style="margin: 4px 0; border: none; border-top: 1px solid #e2e8f0;" />
-            <p style="margin: 2px 0;"><strong>Time:</strong> ${tsText}</p>
-            <p style="margin: 2px 0;"><strong>GPS:</strong> <a href="https://www.google.com/maps/search/?api=1&query=${Number(p.latitude).toFixed(6)},${Number(p.longitude).toFixed(6)}" target="_blank" rel="noopener noreferrer" style="color: #1d4ed8; text-decoration: underline;">${Number(p.latitude).toFixed(6)}, ${Number(p.longitude).toFixed(6)}</a></p>
-            ${p.accuracy !== undefined ? `<p style="margin: 2px 0;"><strong>Accuracy:</strong> ±${Number(p.accuracy).toFixed(1)}m</p>` : ''}
+            ${bodyHtml}
+            <p style="margin: 2px 0;"><strong>GPS:</strong> <a href="https://www.google.com/maps/search/?api=1&query=${lat.toFixed(6)},${lng.toFixed(6)}" target="_blank" rel="noopener noreferrer" style="color: #1d4ed8; text-decoration: underline;">${lat.toFixed(6)}, ${lng.toFixed(6)}</a></p>
           </div>
         `);
+        layerGroup.addLayer(marker);
+        trailMarkersRef.current.push(marker);
+      };
 
-        layerGroup.addLayer(waypoint);
-        trailMarkersRef.current.push(waypoint);
-      });
+      if (validPoints.length > 0) {
+        const first = validPoints[0];
+        addTrailDot(
+          Number(first.latitude),
+          Number(first.longitude),
+          '#16a34a',
+          8,
+          'Check-In',
+          `<p style="margin: 2px 0;"><strong>Time:</strong> ${formatTime(first.device_timestamp)}</p>`
+        );
+
+        // Detect stops (> 5 minutes within 35 meters)
+        const STOP_RADIUS_M = 35;
+        const STOP_MIN_MS = 5 * 60 * 1000;
+        let clusterStartIdx = 0;
+
+        for (let i = 1; i <= validPoints.length; i++) {
+          const isEnd = i === validPoints.length;
+          const anchor = validPoints[clusterStartIdx];
+          const curr = isEnd ? null : validPoints[i];
+          const withinRadius =
+            curr !== null &&
+            distMeters(
+              Number(anchor.latitude),
+              Number(anchor.longitude),
+              Number(curr.latitude),
+              Number(curr.longitude)
+            ) <= STOP_RADIUS_M;
+
+          if (!withinRadius) {
+            const lastInCluster = validPoints[i - 1];
+            const tStart = anchor.device_timestamp ? new Date(anchor.device_timestamp).getTime() : NaN;
+            const tEnd = lastInCluster.device_timestamp
+              ? new Date(lastInCluster.device_timestamp).getTime()
+              : NaN;
+            if (Number.isFinite(tStart) && Number.isFinite(tEnd) && tEnd - tStart > STOP_MIN_MS) {
+              const mins = Math.round((tEnd - tStart) / 60000);
+              addTrailDot(
+                Number(anchor.latitude),
+                Number(anchor.longitude),
+                '#d97706',
+                7,
+                `Stopped (${mins} min)`,
+                `<p style="margin: 2px 0;"><strong>From:</strong> ${formatTime(anchor.device_timestamp)}</p><p style="margin: 2px 0;"><strong>To:</strong> ${formatTime(lastInCluster.device_timestamp)}</p>`
+              );
+            }
+            clusterStartIdx = i;
+          }
+        }
+
+        const last = validPoints[validPoints.length - 1];
+        const isCheckedOut =
+          last.attendance_status === 'CHECKED_OUT' || Boolean(last.check_out_time);
+        if (isCheckedOut) {
+          addTrailDot(
+            Number(last.latitude),
+            Number(last.longitude),
+            '#dc2626',
+            8,
+            'Check-Out',
+            `<p style="margin: 2px 0;"><strong>Time:</strong> ${formatTime(last.check_out_time || last.device_timestamp)}</p>`
+          );
+        }
+      }
     }
 
     // 3. Draw Active Employee Markers
