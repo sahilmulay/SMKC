@@ -343,9 +343,11 @@ export const apiClient = {
 
   async sendLocationBatch(
     locations: Array<{
+      id?: string;
       latitude: number;
       longitude: number;
       accuracy: number;
+      isMock?: boolean;
       timestamp: string;
     }>
   ): Promise<{ ingestedCount?: number }> {
@@ -428,6 +430,10 @@ export const apiClient = {
   async getComplaints(filters?: { status?: string }): Promise<CitizenComplaint[]> {
     const query = filters?.status ? `?status=${encodeURIComponent(filters.status)}` : '';
     return request<CitizenComplaint[]>(`/complaints${query}`);
+  },
+
+  getComplaintPhotoUrl(fileName: string): string {
+    return `${AppConfig.baseUrl}/complaints/photos/${encodeURIComponent(fileName)}`;
   },
 
   async updateComplaintStatus(

@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  BackHandler,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -14,8 +16,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Location from 'expo-location';
-import { apiClient } from '../api/client';
+import { apiClient, ApiError } from '../api/client';
+import { useApp } from '../context/AppContext';
+import { offlineQueue } from '../storage/offlineQueue';
+import { compressPhotoForUpload } from '../utils/photoUtils';
 import { NoticeStrip, SurfaceCard } from '../components/UiPrimitives';
+import { t } from '../i18n/translations';
 import { Colors, Radius } from '../theme/tokens';
 
 interface Props {
@@ -25,27 +31,43 @@ interface Props {
   onClose: (didSubmit: boolean) => void;
 }
 
-const QUICK_TITLES = [
-  'Road Sweeping',
-  'Drain Cleaning',
-  'Garbage Collection',
-  'Sanitation & Fogging',
-];
+const QUICK_TITLE_KEYS = [
+  'quickRoadSweeping',
+  'quickDrainCleaning',
+  'quickGarbageCollection',
+  'quickSanitationFogging',
+] as const;
 
 export function TaskCameraScreen({ mode, taskId, existingTaskTitle, onClose }: Props) {
+  const { user, language, refreshPendingSyncCount } = useApp();
   const [camPermission, requestCamPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView | null>(null);
 
   const [facing, setFacing] = useState<'back' | 'front'>('back');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [isCompressing, setIsCompressing] = useState(false);
   const [taskTitle, setTaskTitle] = useState(existingTaskTitle || '');
   const [notes, setNotes] = useState('');
 
-  const [coords, setCoords] = useState<{ lat: number; lng: number; acc: number } | null>(null);
+  const [coords, setCoords] = useState<{
+    lat: number;
+    lng: number;
+    acc: number;
+    isMock: boolean;
+  } | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [isLoadingGps, setIsLoadingGps] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (isSubmitting) return true;
+      onClose(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [isSubmitting, onClose]);
 
   const fetchGps = async () => {
     setIsLoadingGps(true);
@@ -53,7 +75,7 @@ export function TaskCameraScreen({ mode, taskId, existingTaskTitle, onClose }: P
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
       if (perm.status !== 'granted') {
-        setGpsError('Location permission is required to tag work photos.');
+        setGpsError(t(language, 'locPermWorkError'));
         setIsLoadingGps(false);
         return;
       }
@@ -64,40 +86,45 @@ export function TaskCameraScreen({ mode, taskId, existingTaskTitle, onClose }: P
         lat: pos.coords.latitude,
         lng: pos.coords.longitude,
         acc: pos.coords.accuracy ?? 25,
+        isMock: Boolean(pos.mocked),
       });
     } catch {
-      setGpsError('Unable to get GPS location. Please enable Location and retry.');
+      setGpsError(t(language, 'gpsFetchWorkError'));
     } finally {
       setIsLoadingGps(false);
     }
   };
 
   useEffect(() => {
-    fetchGps();
+    void fetchGps();
   }, []);
 
   const handleCapture = async () => {
-    if (!cameraRef.current) return;
+    if (!cameraRef.current || isCompressing) return;
     try {
       const photo = await cameraRef.current.takePictureAsync({ quality: 0.7 });
       if (photo?.uri) {
-        setPhotoUri(photo.uri);
+        setIsCompressing(true);
+        const compressed = await compressPhotoForUpload(photo.uri);
+        setPhotoUri(compressed);
         setSubmitError(null);
       }
     } catch {
-      setSubmitError('Camera capture failed. Please retry.');
+      setSubmitError(t(language, 'captureFailed'));
+    } finally {
+      setIsCompressing(false);
     }
   };
 
   const handleSubmit = async () => {
     if (!photoUri) return;
     if (!coords) {
-      setSubmitError('Waiting for GPS coordinates. Tap Retry GPS if needed.');
+      setSubmitError(t(language, 'gpsWaitError'));
       return;
     }
 
     if (mode === 'before' && !taskTitle.trim()) {
-      setSubmitError('Please enter or select a work/task title.');
+      setSubmitError(t(language, 'taskTitleRequired'));
       return;
     }
 
@@ -130,7 +157,32 @@ export function TaskCameraScreen({ mode, taskId, existingTaskTitle, onClose }: P
       }
       onClose(true);
     } catch (err: any) {
-      setSubmitError(err?.message || 'Failed to upload work photo. Please try again.');
+      const isNetworkFailure =
+        err instanceof ApiError &&
+        (err.statusCode === 0 ||
+          err.statusCode >= 500 ||
+          err.code === 'NETWORK_OFFLINE' ||
+          err.code === 'NETWORK_TIMEOUT');
+      if (isNetworkFailure) {
+        await offlineQueue.enqueuePhoto({
+          userId: user?.id,
+          kind: mode === 'before' ? 'task_before' : 'task_after',
+          photoUri,
+          latitude: coords.lat,
+          longitude: coords.lng,
+          accuracy: coords.acc,
+          isMock: coords.isMock,
+          deviceTimestamp,
+          taskId: mode === 'after' ? taskId : undefined,
+          taskTitle: mode === 'before' ? taskTitle.trim() : existingTaskTitle,
+          notes: notes.trim() || undefined,
+        });
+        await refreshPendingSyncCount();
+        Alert.alert(t(language, 'queuedPhotoBadge'), t(language, 'workQueuedOffline'));
+        onClose(true);
+        return;
+      }
+      setSubmitError(err?.message || t(language, 'workUploadFailed'));
     } finally {
       setIsSubmitting(false);
     }
@@ -150,15 +202,13 @@ export function TaskCameraScreen({ mode, taskId, existingTaskTitle, onClose }: P
     return (
       <SafeAreaView style={styles.centerSafe}>
         <SurfaceCard style={styles.permCard}>
-          <Text style={styles.permTitle}>Camera Permission Required</Text>
-          <Text style={styles.permDesc}>
-            Please allow camera access to capture live Before & After work photos.
-          </Text>
+          <Text style={styles.permTitle}>{t(language, 'cameraPermTitle')}</Text>
+          <Text style={styles.permDesc}>{t(language, 'cameraPermDesc')}</Text>
           <TouchableOpacity style={styles.primaryBtn} onPress={requestCamPermission}>
-            <Text style={styles.primaryBtnText}>Allow Camera</Text>
+            <Text style={styles.primaryBtnText}>{t(language, 'allowCameraBtn')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.ghostBtn} onPress={() => onClose(false)}>
-            <Text style={styles.ghostBtnText}>Cancel</Text>
+            <Text style={styles.ghostBtnText}>{t(language, 'cancelBtn')}</Text>
           </TouchableOpacity>
         </SurfaceCard>
       </SafeAreaView>
@@ -169,16 +219,16 @@ export function TaskCameraScreen({ mode, taskId, existingTaskTitle, onClose }: P
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.topBar}>
         <TouchableOpacity onPress={() => onClose(false)} style={styles.backBtn}>
-          <Text style={styles.backBtnText}>← Back</Text>
+          <Text style={styles.backBtnText}>{t(language, 'backBtn')}</Text>
         </TouchableOpacity>
         <Text style={styles.topTitle}>
-          {isBefore ? 'Before Work Photo' : 'After Work Photo'}
+          {isBefore ? t(language, 'beforePhotoTitle') : t(language, 'afterPhotoTitle')}
         </Text>
         <TouchableOpacity
           onPress={() => setFacing((prev) => (prev === 'back' ? 'front' : 'back'))}
           style={styles.flipBtn}
         >
-          <Text style={styles.flipBtnText}>Flip</Text>
+          <Text style={styles.flipBtnText}>{t(language, 'flipBtn')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -189,26 +239,27 @@ export function TaskCameraScreen({ mode, taskId, existingTaskTitle, onClose }: P
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           {isBefore ? (
             <SurfaceCard style={styles.formCard}>
-              <Text style={styles.fieldLabel}>Work / Task Title *</Text>
+              <Text style={styles.fieldLabel}>{t(language, 'taskTitleLabel')}</Text>
               <TextInput
                 value={taskTitle}
                 onChangeText={setTaskTitle}
-                placeholder="e.g., Road Sweeping near Ward Chowk"
+                placeholder={t(language, 'taskTitlePlaceholder')}
                 placeholderTextColor={Colors.textMuted}
                 style={styles.input}
                 maxLength={200}
               />
               <View style={styles.chipRow}>
-                {QUICK_TITLES.map((item) => {
-                  const selected = taskTitle === item;
+                {QUICK_TITLE_KEYS.map((key) => {
+                  const label = t(language, key);
+                  const selected = taskTitle === label;
                   return (
                     <TouchableOpacity
-                      key={item}
-                      onPress={() => setTaskTitle(item)}
+                      key={key}
+                      onPress={() => setTaskTitle(label)}
                       style={[styles.chip, selected && styles.chipActive]}
                     >
                       <Text style={[styles.chipText, selected && styles.chipTextActive]}>
-                        {item}
+                        {label}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -217,7 +268,7 @@ export function TaskCameraScreen({ mode, taskId, existingTaskTitle, onClose }: P
             </SurfaceCard>
           ) : (
             <SurfaceCard style={styles.formCard}>
-              <Text style={styles.fieldLabel}>Completing Task</Text>
+              <Text style={styles.fieldLabel}>{t(language, 'completingTaskLabel')}</Text>
               <Text style={styles.taskTitleStatic}>{existingTaskTitle || 'Field Task'}</Text>
             </SurfaceCard>
           )}
@@ -234,7 +285,7 @@ export function TaskCameraScreen({ mode, taskId, existingTaskTitle, onClose }: P
             {isLoadingGps ? (
               <View style={styles.gpsRow}>
                 <ActivityIndicator size="small" color={Colors.primary} />
-                <Text style={styles.gpsText}>Acquiring GPS location...</Text>
+                <Text style={styles.gpsText}>{t(language, 'acquiringGps')}</Text>
               </View>
             ) : gpsError ? (
               <View style={styles.gpsRow}>
@@ -242,28 +293,36 @@ export function TaskCameraScreen({ mode, taskId, existingTaskTitle, onClose }: P
                   {gpsError}
                 </Text>
                 <TouchableOpacity onPress={fetchGps}>
-                  <Text style={styles.retryText}>Retry</Text>
+                  <Text style={styles.retryText}>{t(language, 'retryBtn')}</Text>
                 </TouchableOpacity>
               </View>
             ) : coords ? (
               <Text style={styles.gpsText}>
-                GPS Locked: {coords.lat.toFixed(5)}, {coords.lng.toFixed(5)} (±
+                {t(language, 'gpsLockedLabel')}: {coords.lat.toFixed(5)}, {coords.lng.toFixed(5)} (±
                 {Math.round(coords.acc)}m)
               </Text>
             ) : null}
           </SurfaceCard>
 
+          {coords?.isMock ? (
+            <NoticeStrip text={t(language, 'mockGpsWarning')} tone="warning" />
+          ) : null}
+
+          {isCompressing ? (
+            <NoticeStrip text={t(language, 'compressingPhoto')} tone="info" />
+          ) : null}
+
           <SurfaceCard style={styles.formCard}>
             <Text style={styles.fieldLabel}>
-              {isBefore ? 'Before Work Notes (Optional)' : 'After Work Notes (Optional)'}
+              {isBefore ? t(language, 'beforeNotesLabel') : t(language, 'afterNotesLabel')}
             </Text>
             <TextInput
               value={notes}
               onChangeText={setNotes}
               placeholder={
                 isBefore
-                  ? 'Describe condition before starting work...'
-                  : 'Describe completed work...'
+                  ? t(language, 'beforeNotesPlaceholder')
+                  : t(language, 'afterNotesPlaceholder')
               }
               placeholderTextColor={Colors.textMuted}
               style={[styles.input, { minHeight: 64, textAlignVertical: 'top' }]}
@@ -273,7 +332,7 @@ export function TaskCameraScreen({ mode, taskId, existingTaskTitle, onClose }: P
           </SurfaceCard>
 
           {submitError ? (
-            <View style={{ marginTop: 10 }}>
+            <View style={{ marginTop: 4 }}>
               <NoticeStrip text={submitError} tone="danger" />
             </View>
           ) : null}
@@ -281,12 +340,13 @@ export function TaskCameraScreen({ mode, taskId, existingTaskTitle, onClose }: P
           <View style={styles.actionsRow}>
             {!photoUri ? (
               <TouchableOpacity
-                style={[styles.primaryBtn, { flex: 1 }]}
+                style={[styles.primaryBtn, { flex: 1 }, isCompressing && { opacity: 0.6 }]}
                 onPress={handleCapture}
+                disabled={isCompressing}
                 activeOpacity={0.85}
               >
                 <Text style={styles.primaryBtnText}>
-                  {isBefore ? 'Capture Before Photo' : 'Capture After Photo'}
+                  {isBefore ? t(language, 'captureBeforeBtn') : t(language, 'captureAfterBtn')}
                 </Text>
               </TouchableOpacity>
             ) : (
@@ -296,7 +356,7 @@ export function TaskCameraScreen({ mode, taskId, existingTaskTitle, onClose }: P
                   onPress={() => setPhotoUri(null)}
                   disabled={isSubmitting}
                 >
-                  <Text style={styles.retakeBtnText}>Retake</Text>
+                  <Text style={styles.retakeBtnText}>{t(language, 'retakeBtn')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.submitBtn, isSubmitting && { opacity: 0.6 }]}
@@ -307,7 +367,7 @@ export function TaskCameraScreen({ mode, taskId, existingTaskTitle, onClose }: P
                     <ActivityIndicator color="#FFFFFF" size="small" />
                   ) : (
                     <Text style={styles.primaryBtnText}>
-                      {isBefore ? 'Submit Before Photo' : 'Submit After Photo'}
+                      {isBefore ? t(language, 'submitBeforeBtn') : t(language, 'submitAfterBtn')}
                     </Text>
                   )}
                 </TouchableOpacity>

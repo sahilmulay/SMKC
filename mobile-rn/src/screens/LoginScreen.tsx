@@ -77,6 +77,7 @@ export function LoginScreen() {
   });
 
   const isServerSet = Boolean(serverUrl);
+  const canEditServer = !AppConfig.isProductionLocked;
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -101,7 +102,7 @@ export function LoginScreen() {
           <Text style={styles.brandSub}>{t(language, 'municipality')}</Text>
         </View>
 
-        {!isServerSet && (
+        {!isServerSet && canEditServer && (
           <View style={{ marginBottom: 14 }}>
             <TouchableOpacity
               activeOpacity={0.75}
@@ -165,63 +166,67 @@ export function LoginScreen() {
           <NextStepGuidanceCard decision={decision} showMuteControl={false} />
         </View>
 
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => {
-            setServerError(null);
-            setServerModalOpen(true);
-          }}
-          style={styles.serverFooter}
-        >
-          <Text style={styles.serverFooterText} numberOfLines={1}>
-            {t(language, 'serverSettingsBtn')}: {isServerSet ? serverUrl : t(language, 'serverNotConfigured')}
-          </Text>
-        </TouchableOpacity>
+        {canEditServer ? (
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => {
+              setServerError(null);
+              setServerModalOpen(true);
+            }}
+            style={styles.serverFooter}
+          >
+            <Text style={styles.serverFooterText} numberOfLines={1}>
+              {t(language, 'serverSettingsBtn')}: {isServerSet ? serverUrl : t(language, 'serverNotConfigured')}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
       </ScrollView>
 
       {/* Server Settings Modal */}
-      <Modal visible={serverModalOpen} transparent animationType="fade">
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>{t(language, 'serverSettingsTitle')}</Text>
-            <Text style={styles.modalHint}>{t(language, 'serverSetupHint')}</Text>
+      {canEditServer ? (
+        <Modal visible={serverModalOpen} transparent animationType="fade">
+          <View style={styles.modalBackdrop}>
+            <View style={styles.modalCard}>
+              <Text style={styles.modalTitle}>{t(language, 'serverSettingsTitle')}</Text>
+              <Text style={styles.modalHint}>{t(language, 'serverSetupHint')}</Text>
 
-            <Text style={styles.label}>{t(language, 'serverUrlLabel')}</Text>
-            <TextInput
-              value={serverInput}
-              onChangeText={setServerInput}
-              autoCapitalize="none"
-              autoCorrect={false}
-              placeholder={AppConfig.placeholderUrl}
-              placeholderTextColor={Colors.textMuted}
-              style={styles.input}
-            />
-            {serverError && <Text style={styles.errorText}>{serverError}</Text>}
+              <Text style={styles.label}>{t(language, 'serverUrlLabel')}</Text>
+              <TextInput
+                value={serverInput}
+                onChangeText={setServerInput}
+                autoCapitalize="none"
+                autoCorrect={false}
+                placeholder={AppConfig.placeholderUrl}
+                placeholderTextColor={Colors.textMuted}
+                style={styles.input}
+              />
+              {serverError && <Text style={styles.errorText}>{serverError}</Text>}
 
-            <View style={styles.modalActions}>
-              <TouchableOpacity
-                onPress={() => setServerModalOpen(false)}
-                style={styles.secondaryBtn}
-              >
-                <Text style={styles.secondaryBtnText}>{t(language, 'cancelBtn')}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={async () => {
-                  await resetServerUrl();
-                  setServerInput('');
-                  setServerError(null);
-                }}
-                style={styles.secondaryBtn}
-              >
-                <Text style={styles.secondaryBtnText}>{t(language, 'resetServerBtn')}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={handleSaveServer} style={styles.saveBtn}>
-                <Text style={styles.primaryBtnText}>{t(language, 'saveServerBtn')}</Text>
-              </TouchableOpacity>
+              <View style={styles.modalActions}>
+                <TouchableOpacity
+                  onPress={() => setServerModalOpen(false)}
+                  style={styles.secondaryBtn}
+                >
+                  <Text style={styles.secondaryBtnText}>{t(language, 'cancelBtn')}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={async () => {
+                    await resetServerUrl();
+                    setServerInput('');
+                    setServerError(null);
+                  }}
+                  style={styles.secondaryBtn}
+                >
+                  <Text style={styles.secondaryBtnText}>{t(language, 'resetServerBtn')}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={handleSaveServer} style={styles.saveBtn}>
+                  <Text style={styles.primaryBtnText}>{t(language, 'saveServerBtn')}</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
-        </View>
-      </Modal>
+        </Modal>
+      ) : null}
     </SafeAreaView>
   );
 }

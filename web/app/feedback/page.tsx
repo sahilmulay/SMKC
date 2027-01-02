@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { api } from '@/lib/api';
 import {
   MessageSquareWarning,
-  Star,
   CheckCircle2,
   ArrowLeft,
   MapPin,
@@ -30,7 +29,6 @@ export default function CitizenFeedbackPage() {
   const [citizenPhone, setCitizenPhone] = useState('');
   const [wardId, setWardId] = useState('');
   const [category, setCategory] = useState('CLEANLINESS');
-  const [rating, setRating] = useState<number>(5);
   const [description, setDescription] = useState('');
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -92,7 +90,6 @@ export default function CitizenFeedbackPage() {
         citizenPhone: citizenPhone || undefined,
         wardId: wardId || undefined,
         category,
-        rating,
         description,
         photoFile,
         latitude: gpsCoords?.lat ?? null,
@@ -104,7 +101,6 @@ export default function CitizenFeedbackPage() {
       setWardId('');
       setDescription('');
       setPhotoFile(null);
-      setRating(5);
     } catch (err: any) {
       setError(err.message || 'Failed to submit feedback.');
     } finally {
@@ -327,27 +323,6 @@ export default function CitizenFeedbackPage() {
                     </option>
                   ))}
                 </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Service Rating</label>
-              <div className="flex items-center gap-1">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => setRating(n)}
-                    className="p-1"
-                    aria-label={`Rate ${n} stars`}
-                  >
-                    <Star
-                      className={`w-6 h-6 ${
-                        n <= rating ? 'fill-amber-400 text-amber-500' : 'text-slate-300'
-                      }`}
-                    />
-                  </button>
-                ))}
               </div>
             </div>
 

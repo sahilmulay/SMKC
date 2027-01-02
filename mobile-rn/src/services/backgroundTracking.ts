@@ -44,11 +44,13 @@ try {
               latitude: loc.coords.latitude,
               longitude: loc.coords.longitude,
               accuracy: Math.max(0, loc.coords.accuracy ?? 20),
+              isMock: Boolean(loc.mocked),
               timestamp: new Date(loc.timestamp || Date.now()).toISOString(),
             });
           }
 
           await offlineQueue.flushOfflineQueue(userId);
+          await offlineQueue.flushPhotoQueue(userId);
         } catch {
           // Keep points safely in SQLite queue if offline or transient failure.
         }
@@ -62,13 +64,15 @@ try {
 export async function recordAndSyncLocation(
   userId: string,
   coords: { latitude: number; longitude: number; accuracy: number | null },
-  timestampMs?: number
+  timestampMs?: number,
+  isMock?: boolean
 ): Promise<{ syncedCount: number; pendingCount: number; failed: boolean }> {
   await offlineQueue.enqueueLocation({
     userId,
     latitude: coords.latitude,
     longitude: coords.longitude,
     accuracy: Math.max(0, coords.accuracy ?? 20),
+    isMock: Boolean(isMock),
     timestamp: new Date(timestampMs || Date.now()).toISOString(),
   });
   return offlineQueue.flushOfflineQueue(userId);

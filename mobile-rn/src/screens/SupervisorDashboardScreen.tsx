@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   AppState,
+  BackHandler,
   Linking,
   Modal,
   Platform,
@@ -14,10 +15,13 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as Location from 'expo-location';
 import { useApp } from '../context/AppContext';
 import {
   auditAndPromptPermissions,
   promptAllowAllTheTimeLocation,
+  promptBackgroundLocationSettings,
+  promptBatteryOptimizationSettings,
   promptDisableManageIfUnused,
   promptEnableDeviceLocation,
 } from '../utils/androidPermissions';
@@ -52,6 +56,7 @@ export function SupervisorDashboardScreen() {
     serverUrl,
     attendance,
     refreshAttendance,
+    bgTrackingReason,
     logout,
   } = useApp();
 
@@ -75,8 +80,10 @@ export function SupervisorDashboardScreen() {
   const [updatingComplaintId, setUpdatingComplaintId] = useState<string | null>(null);
   const [bgLocGranted, setBgLocGranted] = useState(Platform.OS !== 'android');
   const [gpsServicesOn, setGpsServicesOn] = useState(true);
+  const [expandedComplaints, setExpandedComplaints] = useState<Record<string, boolean>>({});
   const [lightboxPhoto, setLightboxPhoto] = useState<{
     fileName: string;
+    uri?: string;
     title: string;
     subtitle: string;
   } | null>(null);
@@ -156,6 +163,22 @@ export function SupervisorDashboardScreen() {
     void loadWardComplaints();
     return () => sub.remove();
   }, [loadWardTasks, loadWardComplaints]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (cameraMode !== 'none') return false;
+      if (lightboxPhoto) {
+        setLightboxPhoto(null);
+        return true;
+      }
+      if (activeTab !== 'dashboard') {
+        setActiveTab('dashboard');
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [activeTab, cameraMode, lightboxPhoto]);
 
   useEffect(() => {
     if (attendance.status === 'PRESENT_TRACKING') {
@@ -289,7 +312,7 @@ export function SupervisorDashboardScreen() {
       : activeTab === 'map'
       ? t(language, 'navLiveMap')
       : activeTab === 'tasks'
-      ? 'Work Photos'
+      ? t(language, 'wardWorkPhotosTitle')
       : activeTab === 'team'
       ? t(language, 'navTeam')
       : t(language, 'navProfile');
@@ -427,18 +450,50 @@ export function SupervisorDashboardScreen() {
             </SurfaceCard>
           ) : null}
 
+          {isTracking && Platform.OS === 'android' && bgTrackingReason === 'BACKGROUND_PERMISSION_REQUIRED' ? (
+            <SurfaceCard style={styles.bgPromptCard}>
+              <Text style={styles.bgPromptTitle}>{t(language, 'bgPermDialogTitle')}</Text>
+              <Text style={styles.bgPromptDesc}>{t(language, 'bgTrackingForegroundOnly')}</Text>
+              <View style={styles.bgPromptActions}>
+                <TouchableOpacity
+                  style={styles.bgPromptPrimary}
+                  onPress={async () => {
+                    try {
+                      const res = await Location.requestBackgroundPermissionsAsync();
+                      if (res.status !== 'granted') {
+                        promptBackgroundLocationSettings(language);
+                      } else {
+                        await refreshAttendance();
+                      }
+                    } catch {
+                      promptBackgroundLocationSettings(language);
+                    }
+                  }}
+                >
+                  <Text style={styles.bgPromptPrimaryText}>{t(language, 'grantBgLocationBtn')}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.bgPromptSecondary}
+                  onPress={() => promptBatteryOptimizationSettings(language)}
+                >
+                  <Text style={styles.bgPromptSecondaryText}>{t(language, 'batterySettingsBtn')}</Text>
+                </TouchableOpacity>
+              </View>
+            </SurfaceCard>
+          ) : null}
+
           <View style={{ marginTop: 14 }}>
-            <SectionHeader title="Ward Work Photos" />
+            <SectionHeader title={t(language, 'wardWorkPhotosTitle')} />
             <SurfaceCard style={styles.taskSummaryCard} onPress={() => setActiveTab('tasks')}>
               <View style={styles.taskSummaryRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.taskSummaryTitle}>Before & After Work Verification</Text>
+                  <Text style={styles.taskSummaryTitle}>{t(language, 'workVerificationTitle')}</Text>
                   <Text style={styles.taskSummarySub}>
-                    {wardTasks.length} total • {wardTasks.filter((tItem) => tItem.status === 'COMPLETED').length} completed •{' '}
-                    {wardTasks.filter((tItem) => tItem.status === 'IN_PROGRESS').length} pending after
+                    {wardTasks.length} {t(language, 'totalLabel')} • {wardTasks.filter((tItem) => tItem.status === 'COMPLETED').length} {t(language, 'completedLabel')} •{' '}
+                    {wardTasks.filter((tItem) => tItem.status === 'IN_PROGRESS').length} {t(language, 'pendingLabel')}
                   </Text>
                 </View>
-                <Text style={styles.taskSummaryAction}>Verify ›</Text>
+                <Text style={styles.taskSummaryAction}>{t(language, 'verifyAction')}</Text>
               </View>
             </SurfaceCard>
           </View>
@@ -536,7 +591,51 @@ export function SupervisorDashboardScreen() {
                       <StatusBadge label={badgeLabel} tone={badgeTone} />
                     </View>
 
-                    <Text style={styles.complaintDesc}>{c.description}</Text>
+                    <Text
+                      style={styles.complaintDesc}
+                      numberOfLines={expandedComplaints[c.id] ? undefined : 2}
+                    >
+                      {c.description}
+                    </Text>
+                    {(c.description || '').length > 90 ||
+                    (c.description || '').split('\n').length > 2 ? (
+                      <TouchableOpacity
+                        activeOpacity={0.7}
+                        style={styles.readMoreBtn}
+                        onPress={() =>
+                          setExpandedComplaints((prev) => ({
+                            ...prev,
+                            [c.id]: !prev[c.id],
+                          }))
+                        }
+                      >
+                        <Text style={styles.readMoreText}>
+                          {t(language, expandedComplaints[c.id] ? 'showLessBtn' : 'readMoreBtn')}
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
+
+                    {c.photo_path ? (
+                      <TouchableOpacity
+                        activeOpacity={0.85}
+                        style={styles.complaintPhotoWrap}
+                        onPress={() =>
+                          setLightboxPhoto({
+                            fileName: c.photo_path!,
+                            uri: apiClient.getComplaintPhotoUrl(c.photo_path!),
+                            title: `${c.ticket_code || 'Complaint'} • ${c.citizen_name}`,
+                            subtitle: `Ward ${c.ward_number ?? wardNumber} • ${formatShortDateTime(c.created_at)}`,
+                          })
+                        }
+                      >
+                        <AuthTaskPhoto
+                          fileName={c.photo_path}
+                          uri={apiClient.getComplaintPhotoUrl(c.photo_path)}
+                          style={styles.complaintPhotoImg}
+                        />
+                        <Text style={styles.complaintPhotoCap}>Tap to view citizen photo</Text>
+                      </TouchableOpacity>
+                    ) : null}
 
                     {c.status !== 'RESOLVED' ? (
                       <View style={styles.complaintActions}>
@@ -697,14 +796,14 @@ export function SupervisorDashboardScreen() {
               value={taskFilter}
               onChange={setTaskFilter}
               options={[
-                { value: 'ALL', label: `All (${wardTasks.length})` },
+                { value: 'ALL', label: `${t(language, 'filterAll')} (${wardTasks.length})` },
                 {
                   value: 'IN_PROGRESS',
-                  label: `Pending (${wardTasks.filter((x) => x.status === 'IN_PROGRESS').length})`,
+                  label: `${t(language, 'filterPending')} (${wardTasks.filter((x) => x.status === 'IN_PROGRESS').length})`,
                 },
                 {
                   value: 'COMPLETED',
-                  label: `Completed (${wardTasks.filter((x) => x.status === 'COMPLETED').length})`,
+                  label: `${t(language, 'filterCompleted')} (${wardTasks.filter((x) => x.status === 'COMPLETED').length})`,
                 },
               ]}
             />
@@ -722,7 +821,7 @@ export function SupervisorDashboardScreen() {
             {filteredWardTasks.length === 0 ? (
               <SurfaceCard style={{ padding: 20, alignItems: 'center' }}>
                 <Text style={styles.lockedText}>
-                  No Before & After work photos found for your ward.
+                  {t(language, 'noWardPhotos')}
                 </Text>
               </SurfaceCard>
             ) : (
@@ -736,20 +835,20 @@ export function SupervisorDashboardScreen() {
                         <Text style={styles.wardTaskMeta}>
                           {task.employee_name || 'Field Staff'}
                           {task.employee_code ? ` (${task.employee_code})` : ''}
-                          {task.ward_number ? ` • Ward ${task.ward_number}` : ''}
+                          {task.ward_number ? ` • ${t(language, 'assignedWard')} ${task.ward_number}` : ''}
                         </Text>
                       </View>
                       <StatusBadge
-                        label={isDone ? 'Completed' : 'In Progress'}
+                        label={isDone ? t(language, 'taskCompletedBadge') : t(language, 'inProgressBadge')}
                         tone={isDone ? 'success' : 'warning'}
                       />
                     </View>
 
                     {task.task_notes ? (
-                      <Text style={styles.wardTaskNote}>Before Note: {task.task_notes}</Text>
+                      <Text style={styles.wardTaskNote}>{t(language, 'beforeNoteLabel')}: {task.task_notes}</Text>
                     ) : null}
                     {task.after_notes ? (
-                      <Text style={styles.wardTaskNote}>After Note: {task.after_notes}</Text>
+                      <Text style={styles.wardTaskNote}>{t(language, 'afterNoteLabel')}: {task.after_notes}</Text>
                     ) : null}
 
                     <View style={styles.wardPhotoRow}>
@@ -759,7 +858,7 @@ export function SupervisorDashboardScreen() {
                         onPress={() =>
                           setLightboxPhoto({
                             fileName: task.before_photo_path,
-                            title: `Before: ${task.task_title}`,
+                            title: `${t(language, 'beforeTag')}: ${task.task_title}`,
                             subtitle: `${task.employee_name || 'Staff'} • ${formatShortTime(
                               task.before_captured_at
                             )} • ${Number(task.before_lat).toFixed(4)}, ${Number(
@@ -770,7 +869,7 @@ export function SupervisorDashboardScreen() {
                       >
                         <AuthTaskPhoto fileName={task.before_photo_path} style={styles.wardPhotoImg} />
                         <Text style={styles.wardPhotoCap}>
-                          BEFORE • {formatShortTime(task.before_captured_at)}
+                          {t(language, 'beforeTag')} • {formatShortTime(task.before_captured_at)}
                         </Text>
                       </TouchableOpacity>
 
@@ -781,7 +880,7 @@ export function SupervisorDashboardScreen() {
                           onPress={() =>
                             setLightboxPhoto({
                               fileName: task.after_photo_path!,
-                              title: `After: ${task.task_title}`,
+                              title: `${t(language, 'afterTag')}: ${task.task_title}`,
                               subtitle: `${task.employee_name || 'Staff'} • ${formatShortTime(
                                 task.after_captured_at
                               )} • ${Number(task.after_lat ?? 0).toFixed(4)}, ${Number(
@@ -792,12 +891,12 @@ export function SupervisorDashboardScreen() {
                         >
                           <AuthTaskPhoto fileName={task.after_photo_path} style={styles.wardPhotoImg} />
                           <Text style={styles.wardPhotoCap}>
-                            AFTER • {formatShortTime(task.after_captured_at)}
+                            {t(language, 'afterTag')} • {formatShortTime(task.after_captured_at)}
                           </Text>
                         </TouchableOpacity>
                       ) : (
                         <View style={[styles.wardPhotoCol, styles.wardPhotoPending]}>
-                          <Text style={styles.wardPhotoPendingText}>Pending After Photo</Text>
+                          <Text style={styles.wardPhotoPendingText}>{t(language, 'afterPendingLabel')}</Text>
                         </View>
                       )}
                     </View>
@@ -932,6 +1031,21 @@ export function SupervisorDashboardScreen() {
                 label={t(language, 'assignedWard')}
                 value={`${wardNumber}${wardName ? ` (${wardName})` : ''}`}
               />
+              {Platform.OS === 'android' ? (
+                <>
+                  <View style={styles.rowDivider} />
+                  <SettingsRow
+                    label={t(language, 'grantBgLocationBtn')}
+                    onPress={() => promptBackgroundLocationSettings(language)}
+                  />
+                  <View style={styles.rowDivider} />
+                  <SettingsRow
+                    label={t(language, 'batterySettingsBtn')}
+                    sublabel={t(language, 'batteryOptHint')}
+                    onPress={() => promptBatteryOptimizationSettings(language)}
+                  />
+                </>
+              ) : null}
               <View style={styles.rowDivider} />
               <SettingsRow
                 label={t(language, 'serverSettingsBtn')}
@@ -1001,7 +1115,7 @@ export function SupervisorDashboardScreen() {
         items={[
           { key: 'dashboard', label: t(language, 'navDashboard'), icon: 'dashboard' },
           { key: 'map', label: t(language, 'navLiveMap'), icon: 'map' },
-          { key: 'tasks', label: 'Photos', icon: 'photos' },
+          { key: 'tasks', label: t(language, 'navPhotos'), icon: 'photos' },
           { key: 'team', label: t(language, 'navTeam'), icon: 'team' },
           { key: 'profile', label: t(language, 'navProfile'), icon: 'profile' },
         ]}
@@ -1023,11 +1137,15 @@ export function SupervisorDashboardScreen() {
                 <Text style={styles.lightboxSub}>{lightboxPhoto?.subtitle}</Text>
               </View>
               <TouchableOpacity onPress={() => setLightboxPhoto(null)} style={styles.lightboxClose}>
-                <Text style={styles.lightboxCloseText}>Close</Text>
+                <Text style={styles.lightboxCloseText}>{t(language, 'closeBtn')}</Text>
               </TouchableOpacity>
             </View>
             {lightboxPhoto ? (
-              <AuthTaskPhoto fileName={lightboxPhoto.fileName} style={styles.lightboxImg} />
+              <AuthTaskPhoto
+                fileName={lightboxPhoto.fileName}
+                uri={lightboxPhoto.uri}
+                style={styles.lightboxImg}
+              />
             ) : null}
           </View>
         </View>
@@ -1240,6 +1358,33 @@ const styles = StyleSheet.create({
   },
   lightboxCloseText: { fontSize: 12, fontWeight: '700', color: Colors.textPrimary },
   lightboxImg: { width: '100%', height: 380, backgroundColor: '#0F172A' },
+  bgPromptCard: {
+    marginTop: 14,
+    padding: 14,
+    backgroundColor: Colors.warningBg,
+    borderColor: Colors.warningBorder,
+  },
+  bgPromptTitle: { fontSize: 13, fontWeight: '700', color: Colors.warning },
+  bgPromptDesc: { fontSize: 12, color: Colors.textSecondary, marginTop: 4, lineHeight: 17 },
+  bgPromptActions: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  bgPromptPrimary: {
+    flex: 1,
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.sm,
+    paddingVertical: 9,
+    alignItems: 'center',
+  },
+  bgPromptPrimaryText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+  bgPromptSecondary: {
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    alignItems: 'center',
+  },
+  bgPromptSecondaryText: { color: Colors.textPrimary, fontSize: 12, fontWeight: '700' },
   complaintEmptyCard: {
     padding: 16,
     alignItems: 'center',
@@ -1307,5 +1452,34 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
+  },
+  readMoreBtn: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
+    paddingVertical: 2,
+  },
+  readMoreText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.primary,
+  },
+  complaintPhotoWrap: {
+    marginTop: 10,
+    borderRadius: Radius.sm,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surfaceSubtle,
+  },
+  complaintPhotoImg: {
+    width: '100%',
+    height: 150,
+  },
+  complaintPhotoCap: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.primary,
+    paddingVertical: 6,
+    textAlign: 'center',
   },
 });

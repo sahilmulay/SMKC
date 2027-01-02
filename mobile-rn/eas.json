@@ -17,10 +17,16 @@
       "android": {
         "buildType": "apk"
       },
-      "channel": "preview"
+      "channel": "preview",
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://geopresence-backend-production.up.railway.app/api/v1"
+      }
     },
     "production": {
-      "channel": "production"
+      "channel": "production",
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://geopresence-backend-production.up.railway.app/api/v1"
+      }
     }
   },
   "submit": {

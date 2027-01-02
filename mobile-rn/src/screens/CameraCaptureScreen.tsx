@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  BackHandler,
   Image,
   ScrollView,
   StyleSheet,
@@ -12,7 +14,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Location from 'expo-location';
 import { useApp } from '../context/AppContext';
-import { apiClient } from '../api/client';
+import { apiClient, ApiError } from '../api/client';
+import { offlineQueue } from '../storage/offlineQueue';
+import { compressPhotoForUpload } from '../utils/photoUtils';
 import { evaluateGuidance, resolveGuidanceRole } from '../guidance/guidanceEngine';
 import { NextStepGuidanceCard } from '../components/NextStepGuidanceCard';
 import { NoticeStrip, SurfaceCard } from '../components/UiPrimitives';
@@ -25,16 +29,26 @@ interface Props {
 }
 
 export function CameraCaptureScreen({ isCheckIn, onClose }: Props) {
-  const { user, language, refreshAttendance, markJustCheckedIn } = useApp();
+  const { user, language, refreshAttendance, markJustCheckedIn, refreshPendingSyncCount } = useApp();
   const [camPermission, requestCamPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView | null>(null);
 
   const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [isCompressing, setIsCompressing] = useState(false);
   const [coords, setCoords] = useState<{ lat: number; lng: number; acc: number; isMock: boolean } | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [isLoadingGps, setIsLoadingGps] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (isSubmitting) return true;
+      onClose(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [isSubmitting, onClose]);
 
   const fetchGps = async () => {
     setIsLoadingGps(true);
@@ -87,15 +101,19 @@ export function CameraCaptureScreen({ isCheckIn, onClose }: Props) {
   }, []);
 
   const handleCapture = async () => {
-    if (!cameraRef.current) return;
+    if (!cameraRef.current || isCompressing) return;
     try {
       const photo = await cameraRef.current.takePictureAsync({ quality: 0.7 });
       if (photo?.uri) {
-        setPhotoUri(photo.uri);
+        setIsCompressing(true);
+        const compressedUri = await compressPhotoForUpload(photo.uri);
+        setPhotoUri(compressedUri);
         setSubmitError(null);
       }
     } catch {
-      setSubmitError('Camera capture failed. Please retry.');
+      setSubmitError(t(language, 'captureFailed'));
+    } finally {
+      setIsCompressing(false);
     }
   };
 
@@ -125,6 +143,28 @@ export function CameraCaptureScreen({ isCheckIn, onClose }: Props) {
       await refreshAttendance();
       onClose(true);
     } catch (err) {
+      const isNetworkFailure =
+        err instanceof ApiError &&
+        (err.statusCode === 0 ||
+          err.statusCode >= 500 ||
+          err.code === 'NETWORK_OFFLINE' ||
+          err.code === 'NETWORK_TIMEOUT');
+      if (isNetworkFailure) {
+        await offlineQueue.enqueuePhoto({
+          userId: user?.id,
+          kind: isCheckIn ? 'attendance_checkin' : 'attendance_checkout',
+          photoUri,
+          latitude: coords.lat,
+          longitude: coords.lng,
+          accuracy: coords.acc,
+          isMock: coords.isMock,
+          deviceTimestamp,
+        });
+        await refreshPendingSyncCount();
+        Alert.alert(t(language, 'queuedPhotoBadge'), t(language, 'attendanceQueuedOffline'));
+        onClose(true);
+        return;
+      }
       setSubmitError(err instanceof Error ? err.message : 'Upload failed.');
       setIsSubmitting(false);
     }
@@ -201,6 +241,18 @@ export function CameraCaptureScreen({ isCheckIn, onClose }: Props) {
             <CameraView ref={cameraRef} style={styles.camera} facing="front" mirror={true} />
           </View>
         )}
+
+        {coords?.isMock ? (
+          <View style={{ marginBottom: 12 }}>
+            <NoticeStrip text={t(language, 'mockGpsWarning')} tone="warning" />
+          </View>
+        ) : null}
+
+        {isCompressing ? (
+          <View style={{ marginBottom: 12 }}>
+            <NoticeStrip text={t(language, 'compressingPhoto')} tone="info" />
+          </View>
+        ) : null}
 
         {submitError ? (
           <View style={{ marginBottom: 12 }}>
